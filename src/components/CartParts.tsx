@@ -62,14 +62,13 @@ export function RemoveButton({ item, name }: { item: CartItem; name: string }) {
 }
 
 /** "Skiptimiði" on one line (/karfa/ and the checkout review): a tick the shopper sets per product. WordPress keeps it
- *  with the cart line and puts it on the order line. A sale product gets a note instead of the tick. */
+ *  with the cart line and puts it on the order line. A sale product gets no tick, and nothing in its place. */
 export function ExchangeSlipToggle({ item }: { item: CartItem }) {
   // The click shows at once and holds until the cart answers (the box then follows the cart again, also when the
   // change failed), so a second click during the call unticks instead of asking for the same thing twice.
   const [pending, setPending] = useState<boolean | null>(null);
   const state = exchangeSlipState(item);
-  if (state === 'unknown') return null;
-  if (state === 'unavailable') return <span className="line-slip line-slip--none">Útsöluvara: enginn skiptimiði</span>;
+  if (state === 'unknown' || state === 'unavailable') return null;
   const toggle = (wanted: boolean) => {
     setPending(wanted);
     void setExchangeSlip(item.key, wanted).catch(quiet).finally(() => setPending((now) => (now === wanted ? null : now)));

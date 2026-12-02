@@ -1299,7 +1299,6 @@
   /* "Skiptimiði" per line (/karfa/ and the checkout review): a quiet tick under the product name; 44px tall to tap */
   .line-slip { display: flex; align-items: center; gap: 10px; width: fit-content; min-height: 44px; font-size: 14px; font-weight: 400; line-height: 20px; color: var(--text); }
   label.line-slip { cursor: pointer; }
-  .line-slip--none { min-height: 0; margin-top: 8px; color: var(--meta); }
   .cart-line__subtotal { grid-area: total; padding-left: 16px; font-weight: 500; line-height: 24px; text-align: right; white-space: nowrap; color: var(--ink); }
   .cart-line__qty { grid-area: qty; margin-top: 16px; }
   .cart-line__remove { grid-area: remove; justify-self: start; margin: 16px 0 0 -8px; }
