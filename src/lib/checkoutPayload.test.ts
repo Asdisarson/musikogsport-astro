@@ -24,13 +24,16 @@ describe('checkoutPayload (LM-03)', () => {
     expect(checkoutPayload(form)).toEqual(form);
   });
 
-  it('round-trips the real form body (checkoutFlow.checkoutBody) unchanged', () => {
+  it('forwards the real form body (checkoutFlow.checkoutBody) as it is, plus the whole-order slip as "not asked"', () => {
     const f = { first_name: 'A', last_name: 'B', company: 'C', address_1: 'D 1', address_2: '', postcode: '101', city: 'R', phone: '6123456', email: 'a@b.is' };
     const body = checkoutBody({
-      billing: f, ship: f, notes: 'n', paymentMethod: 'straumur', needsPayment: true, nationalId: '', giftReceipt: false,
+      billing: f, ship: f, notes: 'n', paymentMethod: 'straumur', needsPayment: true, nationalId: '',
       postbox: 'DPO1', attempt: 'b'.repeat(32),
     });
-    expect(checkoutPayload(JSON.parse(JSON.stringify(body)))).toEqual(JSON.parse(JSON.stringify(body)));
+    // The form no longer sends `skiptimidi` (the exchange slip is per cart line). It still goes to WordPress as false:
+    // a sent field is what lets a retry clear an earlier order-level mark (mos-checkout-fields.php).
+    const sent = JSON.parse(JSON.stringify(body));
+    expect(checkoutPayload(JSON.parse(JSON.stringify(body)))).toEqual({ ...sent, extensions: { ...sent.extensions, mos: { ...sent.extensions.mos, skiptimidi: false } } });
   });
 
   it('drops every other top-level key', () => {

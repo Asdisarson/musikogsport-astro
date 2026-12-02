@@ -19,7 +19,7 @@ const addr = (over: Partial<FormAddress> = {}): FormAddress => ({
 });
 const base = {
   billing: addr(), ship: addr({ address_1: 'Skipholt 2' }), notes: '  takk  ', paymentMethod: 'bacs', needsPayment: true,
-  nationalId: '010203-2390', giftReceipt: true, postbox: null as string | null, attempt: 'a'.repeat(32),
+  nationalId: '010203-2390', postbox: null as string | null, attempt: 'a'.repeat(32),
 };
 
 describe('newAttemptId', () => {
@@ -39,13 +39,15 @@ describe('checkoutBody', () => {
     expect(b.customer_note).toBe('takk');
     expect(b.payment_method).toBe('bacs');
     expect(b.payment_data).toEqual([]);
-    expect(b.extensions).toEqual({ mos: { kennitala: '0102032390', skiptimidi: true, attempt: 'a'.repeat(32) } });
+    expect(b.extensions).toEqual({ mos: { kennitala: '0102032390', attempt: 'a'.repeat(32) } });
     expect(b).not.toHaveProperty('postis_dpo_postbox');
   });
 
   it('sends kennitala null when cleared, and the locker with the billing phone when one is chosen', () => {
-    const b = checkoutBody({ ...base, nationalId: '  ', giftReceipt: false, postbox: 'DPO9552' });
-    expect(b.extensions.mos).toMatchObject({ kennitala: null, skiptimidi: false });
+    const b = checkoutBody({ ...base, nationalId: '  ', postbox: 'DPO9552' });
+    expect(b.extensions.mos).toMatchObject({ kennitala: null });
+    // the exchange slip is per cart line now (the cart session carries it): the order form sends none
+    expect(b.extensions.mos).not.toHaveProperty('skiptimidi');
     expect(b).toMatchObject({ postis_dpo_postbox: 'DPO9552', postis_dpo_phonenumber: '6123456' });
   });
 

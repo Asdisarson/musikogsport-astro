@@ -175,6 +175,9 @@ export interface CartItem {
     line_subtotal_tax?: string;
     line_total_tax?: string;
   };
+  /** The exchange slip ("skiptimiði") on this line, from wp-mu-plugins/mos-checkout-fields.php: asked for, and whether
+   *  it can be (not a sale product). Absent while WordPress runs a plugin version from before it. */
+  extensions?: { mos?: { exchange_slip?: boolean; exchange_slip_allowed?: boolean } };
 }
 
 export interface ShippingRateOption {
@@ -258,7 +261,8 @@ export interface CheckoutPayload {
   postis_dpo_postbox?: string;
   postis_dpo_phonenumber?: string;
   // Live's extra checkout fields, saved by wp-mu-plugins/mos-checkout-fields.php as `_billing_ssn` / `skiptimidi`,
-  // and the checkout attempt id it stores as `_mos_checkout_attempt` (LM-01).
+  // and the checkout attempt id it stores as `_mos_checkout_attempt` (LM-01). `skiptimidi` is the whole-order tick of
+  // the earlier form (a tab still open on it); the exchange slip is now chosen per cart line (CartItem.extensions).
   extensions: {
     mos: { kennitala: string | null; skiptimidi: boolean; attempt?: string };
     /** The visit's origin for WooCommerce's order attribution (lib/origin), plus the server's `user_agent`. */

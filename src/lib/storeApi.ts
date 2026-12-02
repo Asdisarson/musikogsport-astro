@@ -88,6 +88,10 @@ export const updateItem = (body: { key: string; quantity: number }, token?: stri
 export const removeItem = (body: { key: string }, token?: string | null, timeoutMs?: number) =>
   storeFetch<Cart>('/cart/remove-item', { method: 'POST', body, cartToken: token, timeoutMs });
 
+/** Tick or untick the exchange slip on one cart line (the `mos-exchange-slip` callback in mos-checkout-fields.php). */
+export const setExchangeSlip = (body: { key: string; wanted: boolean }, token?: string | null, timeoutMs?: number) =>
+  storeFetch<Cart>('/cart/extensions', { method: 'POST', body: { namespace: 'mos-exchange-slip', data: body }, cartToken: token, timeoutMs });
+
 export const selectShippingRate = (body: { rate_id: string; package_id?: number | string }, token?: string | null, timeoutMs?: number) =>
   storeFetch<Cart>('/cart/select-shipping-rate', { method: 'POST', body, cartToken: token, timeoutMs });
 

@@ -1,9 +1,11 @@
-// Small pieces shared by the side cart and /karfa/: the quantity stepper (a quiet pill), the trash button, the thumbnail,
-// and the failed-load notice.
+// Small pieces shared by the side cart, /karfa/ and the checkout review: the quantity stepper (a quiet pill), the trash
+// button, the thumbnail, the exchange-slip tick, and the failed-load notice.
+import { useState } from 'react';
 import { useStore } from '@nanostores/react';
 import { mediaUrl, PLACEHOLDER } from '../lib/img';
-import { cartLoading, removeLine, retryCartLoad, stepQty } from '../lib/cartStore';
+import { cartLoading, removeLine, retryCartLoad, setExchangeSlip, stepQty } from '../lib/cartStore';
 import { lineMax } from '../lib/cartQty';
+import { exchangeSlipState } from '../lib/cartView';
 import type { CartItem } from '../lib/types';
 
 export function LineImage({ item, size }: { item: CartItem; size: number }) {
@@ -56,6 +58,27 @@ export function RemoveButton({ item, name }: { item: CartItem; name: string }) {
     <button type="button" className="line-remove" onClick={() => void removeLine(item.key).catch(quiet)} aria-label={`Fjarlægja ${name} úr körfu`}>
       <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5M10.5 11v5M13.5 11v5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" /></svg>
     </button>
+  );
+}
+
+/** "Skiptimiði" on one line (/karfa/ and the checkout review): a tick the shopper sets per product. WordPress keeps it
+ *  with the cart line and puts it on the order line. A sale product gets a note instead of the tick. */
+export function ExchangeSlipToggle({ item }: { item: CartItem }) {
+  // The click shows at once and holds until the cart answers (the box then follows the cart again, also when the
+  // change failed), so a second click during the call unticks instead of asking for the same thing twice.
+  const [pending, setPending] = useState<boolean | null>(null);
+  const state = exchangeSlipState(item);
+  if (state === 'unknown') return null;
+  if (state === 'unavailable') return <span className="line-slip line-slip--none">Útsöluvara: enginn skiptimiði</span>;
+  const toggle = (wanted: boolean) => {
+    setPending(wanted);
+    void setExchangeSlip(item.key, wanted).catch(quiet).finally(() => setPending((now) => (now === wanted ? null : now)));
+  };
+  return (
+    <label className="line-slip">
+      <input type="checkbox" checked={pending ?? state === 'on'} onChange={(e) => toggle(e.target.checked)} />
+      <span>Skiptimiði</span>
+    </label>
   );
 }
 

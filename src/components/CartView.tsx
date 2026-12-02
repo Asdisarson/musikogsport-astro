@@ -5,7 +5,7 @@ import { formatISK, formatStoreMoney } from '../lib/format';
 import { decodeEntities } from '../lib/decode';
 import { cartSubtotal, cartViewState, lineHref, lineSubtotal, variationText } from '../lib/cartView';
 import type { ShippingBar } from '../lib/shippingBar';
-import { CartLoadError, LineImage, QtyStepper, RemoveButton } from './CartParts';
+import { CartLoadError, ExchangeSlipToggle, LineImage, QtyStepper, RemoveButton } from './CartParts';
 import CouponField, { CouponRows } from './CouponField';
 import ShippingBarView from './ShippingBarView';
 import ShippingCalc from './ShippingCalc';
@@ -57,6 +57,7 @@ export default function CartView({ shippingBar = null }: { shippingBar?: Shippin
                     )}
                     {/* the unit price only adds information when it differs from the line total */}
                     {it.quantity > 1 && <span className="cart-line__price">{formatStoreMoney(it.prices.price, minor)} / stk.</span>}
+                    <ExchangeSlipToggle item={it} />
                   </div>
                   <div className="cart-line__qty">
                     <QtyStepper item={it} />

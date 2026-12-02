@@ -35,3 +35,12 @@ export function cartViewState(cart: Cart | null, error: string | null): 'loading
 export function variationText(variation: { attribute: string; value: string }[]): string {
   return variation.map((v) => `${isSizeAttribute(v.attribute) ? 'Stærð' : v.attribute}: ${v.value}`).join(', ');
 }
+
+/** A line's exchange slip ("skiptimiði"): asked for, not asked for, not offered (a sale product), or not known (WordPress
+ *  runs a plugin version that doesn't say: nothing is shown). */
+export function exchangeSlipState(item: CartItem): 'on' | 'off' | 'unavailable' | 'unknown' {
+  const mos = item.extensions?.mos;
+  if (typeof mos?.exchange_slip_allowed !== 'boolean') return 'unknown';
+  if (!mos.exchange_slip_allowed) return 'unavailable';
+  return mos.exchange_slip === true ? 'on' : 'off';
+}
