@@ -3,8 +3,10 @@
  * Plugin Name: MOS Shell Poke
  * Description: Tells the storefront when a product a catalog editor saved (or removed from sale) changes the pages it
  *  keeps (app-astro src/lib/shellStore.ts). A saved product's page and the listings are marked stale (served until
- *  they are rendered again); a removed product's stored page is dropped. Stock changes from orders are not catalog
- *  edits and send nothing: stock reaches the storefront from /api/live.
+ *  they are rendered again); a removed product's stored page is dropped. A stock-only save is not a catalog edit and
+ *  sends nothing (stock reaches the storefront from /api/live), but a purchase does: when an order takes its stock
+ *  (or gives it back: a cancelled or failed order; a refund is not announced), the page of each product in the order is marked stale, so it is
+ *  rendered again. The listings are not marked: they hold no stock.
  *
  *  Queued while the request runs, then one POST to the storefront at the end of the request (after
  *  fastcgi_finish_request, so the editor is not kept waiting), the same pattern as mos-size-index.php. When the
@@ -22,7 +24,7 @@
  *  A path longer than the storefront takes (200 characters) is logged and not sent; the others are.
  *
  * Author: Músík og Sport
- * Version: 1.2.0
+ * Version: 1.3.0
  */
 
 declare(strict_types=1);
@@ -388,6 +390,37 @@ add_action('woocommerce_update_product', static fn ($id) => mos_shell_poke_saved
 add_action('wp_trash_post', static fn ($id) => mos_shell_poke_gone((int) $id));
 add_action('before_delete_post', static fn ($id) => mos_shell_poke_gone((int) $id));
 add_action('mos_shell_poke_resend', 'mos_shell_poke_resend');
+
+/** The products of an order's lines: positive ids, each once, in the order of the lines. A line's product id is the
+ *  product itself, also for a variation. Pure. */
+function mos_shell_poke_bought_ids(array $ids): array {
+    $out = [];
+    foreach ($ids as $id) {
+        $id = is_numeric($id) ? (int) $id : 0;
+        if ($id > 0 && !in_array($id, $out, true)) { $out[] = $id; }
+    }
+    return $out;
+}
+
+/** An order took its stock (a purchase) or gave it back (cancelled or failed; a refund's restock does not run this hook): the page of each product in it is stale.
+ *  Whoever the request belongs to (a customer's checkout, a payment callback): the order's own hook is the evidence,
+ *  not the user. The listings are not marked, they hold no stock. */
+function mos_shell_poke_bought($order): void {
+    if (!is_object($order) && function_exists('wc_get_order')) { $order = wc_get_order($order); }
+    if (!is_object($order) || !method_exists($order, 'get_items')) { return; }
+    $ids = [];
+    foreach ($order->get_items() as $item) {
+        if (is_object($item) && method_exists($item, 'get_product_id')) { $ids[] = $item->get_product_id(); }
+    }
+    $paths = [];
+    foreach (mos_shell_poke_bought_ids($ids) as $id) {
+        $path = mos_shell_poke_path_of($id);
+        if ($path !== null) { $paths[] = $path; }
+    }
+    if ($paths) { mos_shell_poke_queue($paths, [], false); }
+}
+add_action('woocommerce_reduce_order_stock', 'mos_shell_poke_bought', 10, 1);
+add_action('woocommerce_restore_order_stock', 'mos_shell_poke_bought', 10, 1);
 
 /** Products that the catalog plugin filled (mos-catalog-clean.php, do_action 'mos_clean_filled'). A brand-only fill writes
  *  its terms with wp_set_object_terms() and no WooCommerce save, so nothing else would announce it. A product a save

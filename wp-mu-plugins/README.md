@@ -79,9 +79,11 @@ live at `app/public/wp-content/mu-plugins/` (outside this repo).
   The poke is flushed on `shutdown` at `MOS_SHELL_POKE_FLUSH_PRIORITY` (PHP_INT_MAX - 2): after the catalog fill, so
   it names the product as filled, and before the size index. A poke queued after that flush has run (or after its
   priority has passed) is sent by one late flush on PHP's own shutdown list (at most 5 per request). Products the
-  catalog plugin filled without a WooCommerce save are queued from its `mos_clean_filled` action.
+  catalog plugin filled without a WooCommerce save are queued from its `mos_clean_filled` action. A purchase is
+  queued from the order's own hooks (`woocommerce_reduce_order_stock`, and `woocommerce_restore_order_stock` for a
+  cancelled or failed order; a refund's restock runs neither): the page of each product in the order is marked stale, the listings are not.
   Who counts as an editor: a user who may edit products, WP-CLI, and a scheduled save (WP-Cron, or the Action Scheduler
-  actions that start and end a WooCommerce sale) unless it changed only stock. Stock changes from orders send nothing. A product that goes live or leaves the shop by its status alone (a scheduled
+  actions that start and end a WooCommerce sale) unless it changed only stock. A stock-only save sends nothing as a save (a purchase is announced by the order's hooks, above). A product that goes live or leaves the shop by its status alone (a scheduled
 product going live, a draft or pending one published, a published one moved to another status) pokes too, whatever its
 old status was. The storefront answers a poke it cannot fully apply with 429 and the list of paths it left out (`untaken`);
 this plugin sends exactly those paths once more, alone (no listings or products mark), in a single WP-Cron event after
