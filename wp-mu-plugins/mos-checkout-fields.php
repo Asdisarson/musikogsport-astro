@@ -11,8 +11,9 @@
  *  the cart line in the WooCommerce session (`mos_exchange_slip`, set through the Store API's cart/extensions route),
  *  copied to the order line as meta of the same name (shown as "Skiptimiði: Já" on the order screen and in the order
  *  emails), and the order's `skiptimidi` meta is set whenever a line carries one. Sale products get no slip.
+ *  An order with that mark also reads "Viltu skiptimiða? Já" in wp-admin's order details and in the order emails.
  * Author: Músík og Sport
- * Version: 1.2.0
+ * Version: 1.3.0
  */
 
 declare(strict_types=1);
@@ -158,6 +159,37 @@ function mos_checkout_fields_sent(WP_REST_Request $request): array {
     $mos = is_array($raw) && isset($raw['extensions']) && is_array($raw['extensions']) ? ($raw['extensions']['mos'] ?? null) : null;
     return is_array($mos) ? $mos : [];
 }
+
+/** The order asks for an exchange slip (the order-level `skiptimidi` mark, set whenever a line carries one). */
+function mos_exchange_slip_order_wants($order): bool {
+    return $order instanceof WC_Order && !empty($order->get_meta('skiptimidi'));
+}
+
+/** wp-admin's order screen, under the billing address: the order-level line staff read before the slip went per line. */
+function mos_exchange_slip_admin_line($order): void {
+    if (mos_exchange_slip_order_wants($order)) {
+        echo '<p><strong>Viltu skiptimiða?</strong> Já</p>';
+    }
+}
+add_action('woocommerce_admin_order_data_after_billing_address', 'mos_exchange_slip_admin_line');
+
+/**
+ * The same line in the order emails (WooCommerce's order meta block). Left out when another plugin (live's Checkout
+ * Field Editor, when active) already prints its own skiptimiði line there.
+ */
+function mos_exchange_slip_email_fields($fields, $sent_to_admin = false, $order = null) {
+    if (!is_array($fields) || !mos_exchange_slip_order_wants($order)) {
+        return $fields;
+    }
+    foreach ($fields as $field) {
+        if (is_array($field) && stripos((string) ($field['label'] ?? ''), 'skiptimi') !== false) {
+            return $fields;
+        }
+    }
+    $fields['skiptimidi'] = ['label' => 'Viltu skiptimiða?', 'value' => 'Já'];
+    return $fields;
+}
+add_filter('woocommerce_email_order_meta_fields', 'mos_exchange_slip_email_fields', 20, 3);
 
 /**
  * Save the extra fields on the order being placed (the Store API reuses the session's pending order on a retry).

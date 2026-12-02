@@ -211,6 +211,27 @@ if (function_exists('mos_exchange_slip_set')) {
     mos_checkout_fields_apply($o, $request(['extensions' => ['mos' => ['kennitala' => null, 'skiptimidi' => true]]]));
     $check('an older form asking for the whole order still sets skiptimidi', $o->get_meta('skiptimidi') === '1');
 
+    // the order-level line, as staff read it before ("Viltu skiptimiða? Já"): in wp-admin's order details and in the emails
+    $with = $order_with(['skiptimidi' => '1']);
+    $without = $order_with();
+    $admin_line = static function ($o): string {
+        ob_start();
+        mos_exchange_slip_admin_line($o);
+        return wp_strip_all_tags((string) ob_get_clean());
+    };
+    $check('wp-admin: an order with a slip says "Viltu skiptimiða? Já"', preg_replace('/\s+/', ' ', trim($admin_line($with))) === 'Viltu skiptimiða? Já', $admin_line($with));
+    $check('wp-admin: an order without one says nothing', $admin_line($without) === '');
+    $check('wp-admin: not an order: nothing', $admin_line(null) === '');
+    $fields = mos_exchange_slip_email_fields(['x' => ['label' => 'Annað', 'value' => '1']], true, $with);
+    $check('email: an order with a slip gets the line', ($fields['skiptimidi'] ?? null) === ['label' => 'Viltu skiptimiða?', 'value' => 'Já'] && isset($fields['x']));
+    $check('email: an order without one gets none', mos_exchange_slip_email_fields([], true, $without) === []);
+    $already = ['f' => ['label' => 'Viltu skiptimiða ? (Ekki er settur skiptimiði á útsöluvörur)', 'value' => '1']];
+    $check('email: no second line when another plugin already prints it', mos_exchange_slip_email_fields($already, true, $with) === $already);
+    $check('email: a non-array list is passed through', mos_exchange_slip_email_fields(null, true, $with) === null);
+    $check('the order-level line is hooked into wp-admin and the emails',
+        has_action('woocommerce_admin_order_data_after_billing_address', 'mos_exchange_slip_admin_line') !== false
+        && has_filter('woocommerce_email_order_meta_fields', 'mos_exchange_slip_email_fields') !== false);
+
     $cart_schema = Automattic\WooCommerce\StoreApi\StoreApi::container()->get(Automattic\WooCommerce\StoreApi\Schemas\ExtendSchema::class)
         ->get_endpoint_schema(Automattic\WooCommerce\StoreApi\Schemas\V1\CartItemSchema::IDENTIFIER);
     $item_props = $cart_schema->mos['properties'] ?? [];
