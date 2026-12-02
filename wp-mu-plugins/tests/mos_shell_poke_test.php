@@ -8,7 +8,10 @@
 declare(strict_types=1);
 
 define('ABSPATH', __DIR__ . '/');
-function add_action(...$args): void {}
+function add_action(...$args): void { $GLOBALS['test_hooks'][(string) $args[0]][] = $args[1]; }
+function has_action(...$args) { return false; }
+/** Product permalinks for the purchase test: 12 and 7 are in the shop, 3 is a draft (no pretty address). */
+function get_permalink($id) { return [12 => 'https://musikogsport.is/vara/treyja/', 7 => 'https://musikogsport.is/verslun/skor/vara-7/'][(int) $id] ?? 'https://musikogsport.is/?p=' . (int) $id; }
 function wp_json_encode($v) { return json_encode($v, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); }
 
 require __DIR__ . '/../mos-shell-poke.php';
@@ -42,7 +45,8 @@ for ($i = 0; $i < 80; $i++) { $many[] = "/vara/p$i/"; }
 $decoded = json_decode((string) mos_shell_poke_body($many, [], false), true);
 check('capped at 50', count($decoded['stale']), MOS_SHELL_POKE_MAX);
 
-// Only a catalog editor's saves poke: WP-CLI, or a user who may edit products. A checkout's stock change is neither.
+// Only a catalog editor's saves poke: WP-CLI, or a user who may edit products. A checkout's stock save is neither
+// (a purchase pokes from the order's own hook instead, see 'bought' below).
 check('editor', mos_shell_poke_is_editor(false, true), true);
 check('wp-cli', mos_shell_poke_is_editor(true, false), true);
 check('customer or guest', mos_shell_poke_is_editor(false, false), false);
@@ -81,7 +85,7 @@ check('the cap counts characters, not bytes (an Icelandic slug of 150 characters
 check('a keyed poke skips an over-long path too', json_decode(mos_shell_poke_bodies(['/vara/a/', $long], [], false, true)[0], true)['stale'], ['/vara/a/']);
 
 // A scheduled save (WP-Cron: WooCommerce's sale start and end) pokes unless it changed only stock (review 7). Order
-// stock changes are stock-only and never poke; a checkout's request is neither an editor nor a scheduled save.
+// stock saves are stock-only and never poke as saves; a checkout's request is neither an editor nor a scheduled save.
 check('scheduled sale price change pokes', mos_shell_poke_is_editor(false, false, true, ['price', '_price']), true);
 check('scheduled save with no tracked change still pokes', mos_shell_poke_is_editor(false, false, true, []), true);
 check('scheduled stock-only change does not poke', mos_shell_poke_is_editor(false, false, true, ['stock_quantity', 'stock_status']), false);
@@ -89,6 +93,26 @@ check('a checkout (not scheduled, not an editor) does not poke, whatever changed
 check('stock-only: one stock prop', mos_shell_poke_stock_only(['stock_quantity']), true);
 check('stock-only: a price is not', mos_shell_poke_stock_only(['stock_quantity', 'price']), false);
 check('stock-only: nothing is not', mos_shell_poke_stock_only([]), false);
+
+// A purchase is not a save: the order's own hook names the products bought, and each one's page is refreshed once.
+check('bought: each product once, in the order of the lines', mos_shell_poke_bought_ids([12, 7, 12, 7, 3]), [12, 7, 3]);
+check('bought: a line with no product (a removed one is id 0) is left out', mos_shell_poke_bought_ids([0, 5, -1]), [5]);
+check('bought: ids as WooCommerce may give them (numeric strings) are ints', mos_shell_poke_bought_ids(['9', 9]), [9]);
+check('bought: an order with no product lines names nothing', mos_shell_poke_bought_ids([]), []);
+$line = static fn (int $id) => new class($id) { public function __construct(private int $id) {} public function get_product_id() { return $this->id; } };
+$order = static fn (array $ids) => new class(array_map($line, $ids)) { public function __construct(private array $items) {} public function get_items() { return $this->items; } };
+$GLOBALS['mos_shell_poke'] = null;
+mos_shell_poke_bought($order([12, 12, 7, 3]));
+check('bought: each product page is queued stale once, a product with no shop address is left out, the listings are not marked',
+    $GLOBALS['mos_shell_poke'], ['stale' => ['/vara/treyja/', '/verslun/skor/vara-7/'], 'drop' => [], 'listings' => false]);
+$GLOBALS['mos_shell_poke'] = null;
+mos_shell_poke_bought($order([3]));
+check('bought: an order with no page to refresh queues nothing', $GLOBALS['mos_shell_poke'], null);
+mos_shell_poke_bought(null);
+check('bought: no order is nothing (and no error)', $GLOBALS['mos_shell_poke'], null);
+check('bought: runs when an order takes its stock', in_array('mos_shell_poke_bought', $GLOBALS['test_hooks']['woocommerce_reduce_order_stock'] ?? [], true), true);
+check('bought: runs when an order gives its stock back', in_array('mos_shell_poke_bought', $GLOBALS['test_hooks']['woocommerce_restore_order_stock'] ?? [], true), true);
+$GLOBALS['mos_shell_poke'] = null;
 
 // The pre-save capture is used once: whichever hook takes it first. A stale capture cannot reach a later hook (review 8).
 $GLOBALS['mos_shell_poke_before'] = [7 => '/vara/a/'];
