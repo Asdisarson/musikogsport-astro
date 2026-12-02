@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { cartSubtotal, variationText } from './cartView';
-import type { Cart } from './types';
+import { cartSubtotal, exchangeSlipState, variationText } from './cartView';
+import type { Cart, CartItem } from './types';
 
 describe('variationText', () => {
   it('names any size attribute "Stærð", like the product page’s "Veldu stærð"', () => {
@@ -26,5 +26,23 @@ describe('cartSubtotal', () => {
   });
   it('is 0 without a cart', () => {
     expect(cartSubtotal(null, false)).toBe(0);
+  });
+});
+
+describe('exchangeSlipState', () => {
+  const line = (mos?: { exchange_slip?: boolean; exchange_slip_allowed?: boolean }) => ({ key: 'k', extensions: mos ? { mos } : undefined }) as CartItem;
+  it('is "on" for a line with a slip asked for', () => {
+    expect(exchangeSlipState(line({ exchange_slip: true, exchange_slip_allowed: true }))).toBe('on');
+  });
+  it('is "off" for a line that can have one', () => {
+    expect(exchangeSlipState(line({ exchange_slip: false, exchange_slip_allowed: true }))).toBe('off');
+  });
+  it('is "unavailable" for a sale line, whatever it says about the slip', () => {
+    expect(exchangeSlipState(line({ exchange_slip: false, exchange_slip_allowed: false }))).toBe('unavailable');
+    expect(exchangeSlipState(line({ exchange_slip: true, exchange_slip_allowed: false }))).toBe('unavailable');
+  });
+  it('is "unknown" when WordPress does not say (the plugin predates the slip): nothing is shown', () => {
+    expect(exchangeSlipState(line())).toBe('unknown');
+    expect(exchangeSlipState(line({}))).toBe('unknown');
   });
 });

@@ -19,6 +19,20 @@ live at `app/public/wp-content/mu-plugins/` (outside this repo).
 - **mos-checkout-fields.php** — live's extra checkout fields for the headless checkout: Kennitala and
   "Viltu skiptimiða?" arrive as Store API `extensions.mos` and are saved as `_billing_ssn` / `skiptimidi`
   (the keys live's Checkout Field Editor uses). A kennitala that isn't 10 digits is rejected (400).
+  - **Exchange slip ("skiptimiði") per product line** (1.2.0, 1.3.0): the shopper ticks "Skiptimiði" on a line in the cart
+    (`/karfa/`) or in the checkout review. The tick is kept on the cart line in the WooCommerce session
+    (`mos_exchange_slip`; the storefront posts `{ key, wanted }` to the Store API's `cart/extensions` route, namespace
+    `mos-exchange-slip`) and each cart line reports `extensions.mos.exchange_slip` / `exchange_slip_allowed`.
+    A sale product gets none ("Ekki er settur skiptimiði á útsöluvörur"): it cannot be ticked, and a line whose product
+    went on sale after the tick loses it. At checkout the tick becomes order-line meta `mos_exchange_slip`, shown as
+    "Skiptimiði: Já" under the product on the order screen, in the order emails and on the customer's order view.
+    The order's `skiptimidi` meta is set whenever a line carries one, so what staff read today still works. The
+    whole-order "Viltu skiptimiða?" checkbox is gone from the storefront; a request that still sends
+    `skiptimidi: true` (a tab open on the earlier form) is honoured.
+    An order with the mark also reads "Viltu skiptimiða? Já" under the billing address on wp-admin's order screen and
+    in the order emails (1.3.0), as it did with live's Checkout Field Editor; when another plugin already prints a
+    skiptimiði line in the email, ours is left out.
+    Test: `wp eval-file tests/mos_checkout_fields_wp_test.php` (in-memory products, cart lines and orders; nothing saved).
 - **mos-staff-flag.php** — tells the storefront's admin bar that the browser is signed in to wp-admin as
   staff: a non-secret `mos_staff=1` cookie on the host the shop and WordPress share, for accounts that may
   edit products, removed on sign-out. Without it the bar shows only after the storefront's own login.

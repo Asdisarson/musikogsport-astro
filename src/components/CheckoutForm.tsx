@@ -12,7 +12,7 @@ import { storedOrigin } from '../lib/origin';
 import { validateCheckout, type CheckoutProblems } from '../lib/checkoutValidation';
 import { CHECKOUT_CLIENT_TIMEOUT_MS } from '../lib/timeouts';
 import { onPageRestored } from '../lib/pageLifecycle';
-import { CartLoadError, LineImage } from './CartParts';
+import { CartLoadError, ExchangeSlipToggle, LineImage } from './CartParts';
 import { defaultPaymentMethod, orderPaymentMethods, paymentMeta } from '../lib/paymentMethods';
 import DroppointSelect from './DroppointSelect';
 import CouponField, { CouponRows } from './CouponField';
@@ -144,7 +144,6 @@ export default function CheckoutForm({ status = '', initialBilling, signedIn = f
   const [shipping, setShipping] = useState<Address>(EMPTY);
   const [shipDiff, setShipDiff] = useState(false);
   const [nationalId, setNationalId] = useState('');
-  const [giftReceipt, setGiftReceipt] = useState(false);
   const [createAccount, setCreateAccount] = useState(false);
   const [notes, setNotes] = useState('');
   const [terms, setTerms] = useState(false);
@@ -263,7 +262,7 @@ export default function CheckoutForm({ status = '', initialBilling, signedIn = f
     setPlacing(true);
     const attempt = newAttemptId();
     const body = checkoutBody({
-      billing, ship, notes, paymentMethod, needsPayment, nationalId, giftReceipt, attempt,
+      billing, ship, notes, paymentMethod, needsPayment, nationalId, attempt,
       createAccount: !signedIn && createAccount,
       postbox: needsPostbox && $droppoint ? $droppoint.id : null,
       origin: storedOrigin(),
@@ -396,14 +395,6 @@ export default function CheckoutForm({ status = '', initialBilling, signedIn = f
               </label>
             </p>
           )}
-          <p className="form-row form-row-wide form-row-check">
-            <label>
-              <input type="checkbox" checked={giftReceipt} onChange={(e) => setGiftReceipt(e.target.checked)} />
-              <span>
-                Viltu skiptimiða? Ekki er settur skiptimiði á útsöluvörur.
-              </span>
-            </label>
-          </p>
           <p className={`form-row form-row-wide notes${notes ? ' has-val' : ''}`}>
             <textarea id="order_comments" className="input-text" value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} />
             <label htmlFor="order_comments">
@@ -427,6 +418,8 @@ export default function CheckoutForm({ status = '', initialBilling, signedIn = f
                     <span className="review-table__name">
                       {decodeEntities(it.name)} <strong className="review-table__qty">× {it.quantity}</strong>
                       {it.variation?.length > 0 && <span className="review-table__meta">{variationText(it.variation)}</span>}
+                      {/* the exchange slip is chosen per product, here or in the cart */}
+                      <ExchangeSlipToggle item={it} />
                     </span>
                   </div>
                 </td>

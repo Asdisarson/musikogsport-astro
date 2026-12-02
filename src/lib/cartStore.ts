@@ -120,6 +120,8 @@ export const addToCart = (id: number, quantity = 1, variation?: { attribute: str
   call('/api/cart', { id, quantity, ...(variation && variation.length ? { variation } : {}) });
 export const updateQty = (key: string, quantity: number) => call('/api/cart/update', { key, quantity });
 export const removeLine = (key: string) => call('/api/cart/remove', { key });
+/** The exchange slip ("skiptimiði") on one line; WordPress keeps it with the cart, so it follows the line to checkout. */
+export const setExchangeSlip = (key: string, wanted: boolean) => call('/api/cart/exchange-slip', { key, wanted });
 
 // The quantity each line's queued stepper calls will leave it at (CO-06). A click counts from the last queued target,
 // not from the rendered quantity, which only changes when the first call returns: three quick "+" are +1, +2, +3.

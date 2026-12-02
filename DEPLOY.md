@@ -688,6 +688,9 @@ On the WordPress host, in this order. Each step has its check; stop at the first
    `mos-headless-mode.php`; without it the storefront is not told when a product is saved, and its pages stay stale
    until their lifetime ends. `mos-headless-mode.php` does nothing until `MOS_STOREFRONT_URL` is defined (step 4), so uploading
    it before cutover is safe; the others act at once but only add routes, fields and the wp-admin "Stillingar" page.
+   `mos-checkout-fields.php` changed in the exchange-slip round (1.3.0: "Skiptimiði" per product line in the cart and
+   in checkout): copy it again. Either order is safe: until it is up, the storefront shows no tick (and the earlier
+   whole-order checkbox is gone), so upload it in the same go as the storefront deploy.
    `mos-shell-poke.php` and `mos-shell-admin.php` changed in the round before the photo round (a scheduled product
    going live pokes, and the Síðugeymsla page reports a clear that left files behind): copy them again where a copy is
    already installed. `mos-shell-admin.php` changed again in the photo round (per-run choices on "Keyra núna", the

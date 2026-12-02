@@ -231,3 +231,15 @@ describe('a cart line stops at its own maximum (WooCommerce quantity_limits)', (
     expect(sent).toEqual([11]);
   });
 });
+
+describe('setExchangeSlip', () => {
+  it('posts the line and the choice, and mirrors the cart that comes back', async () => {
+    const f = vi.fn(async (_path: string, _init?: RequestInit) => json(200, cartWith(1)));
+    vi.stubGlobal('fetch', f);
+    const s = await freshStore();
+    await s.setExchangeSlip('line1', true);
+    expect(f.mock.calls[0][0]).toBe('/api/cart/exchange-slip');
+    expect(JSON.parse(String(f.mock.calls[0][1]?.body))).toEqual({ key: 'line1', wanted: true });
+    expect(s.cart.get()?.items[0].key).toBe('line1');
+  });
+});

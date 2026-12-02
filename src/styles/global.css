@@ -1296,6 +1296,10 @@
   /* 44px-tall hit areas for the product names (24px lines) and the terms link, without moving the layout */
   :is(.cart-line__name, .side-cart__name) > a, .checkout-terms a { display: inline-block; padding-block: 10px; margin-block: -10px; }
   .cart-line__meta, .cart-line__price { font-weight: 400; color: var(--meta); }
+  /* "Skiptimiði" per line (/karfa/ and the checkout review): a quiet tick under the product name; 44px tall to tap */
+  .line-slip { display: flex; align-items: center; gap: 10px; width: fit-content; min-height: 44px; font-size: 14px; font-weight: 400; line-height: 20px; color: var(--text); }
+  label.line-slip { cursor: pointer; }
+  .line-slip--none { min-height: 0; margin-top: 8px; color: var(--meta); }
   .cart-line__subtotal { grid-area: total; padding-left: 16px; font-weight: 500; line-height: 24px; text-align: right; white-space: nowrap; color: var(--ink); }
   .cart-line__qty { grid-area: qty; margin-top: 16px; }
   .cart-line__remove { grid-area: remove; justify-self: start; margin: 16px 0 0 -8px; }
@@ -1391,9 +1395,9 @@
   .checkout-terms + .field-error { margin: 4px 0 12px; }
   .ship-methods li > .field-error { margin: -6px 0 12px 32px; } /* lines up with the postbox list above it */
   :is(.checkout, .account-fields) .required { border: 0; text-decoration: none; color: inherit; }
-  :is(.checkout, .account-fields) input[type='checkbox'] { flex: none; width: 20px; height: 20px; margin: 0; appearance: none; border: 1px solid var(--field-border); border-radius: 2px; background: #fff; cursor: pointer; }
-  :is(.checkout, .account-fields) input[type='checkbox']:checked { border-color: var(--ink); background: var(--ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 10'%3E%3Cpath d='M1 5l3.5 3.5L11 1.5' fill='none' stroke='%23fff' stroke-width='2'/%3E%3C/svg%3E") no-repeat center / 11px 9px; }
-  :is(.checkout, .account-fields) input[type='checkbox']:focus { border-color: var(--ink); }
+  :is(.checkout, .account-fields, .cart-line) input[type='checkbox'] { flex: none; width: 20px; height: 20px; margin: 0; appearance: none; border: 1px solid var(--field-border); border-radius: 2px; background: #fff; cursor: pointer; }
+  :is(.checkout, .account-fields, .cart-line) input[type='checkbox']:checked { border-color: var(--ink); background: var(--ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 10'%3E%3Cpath d='M1 5l3.5 3.5L11 1.5' fill='none' stroke='%23fff' stroke-width='2'/%3E%3C/svg%3E") no-repeat center / 11px 9px; }
+  :is(.checkout, .account-fields, .cart-line) input[type='checkbox']:focus { border-color: var(--ink); }
   .checkout-ship { clear: both; margin: 0 0 24px; }
   .checkout-ship__toggle { display: inline-flex; align-items: center; gap: 12px; min-height: 44px; font-size: 16px; font-weight: 500; line-height: 24px; color: var(--ink); cursor: pointer; }
   .checkout-ship__toggle svg { flex: none; }
