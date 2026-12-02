@@ -10,7 +10,9 @@ import { buildShellAdminStatus, createTtlCache, type ShellAdminStatus } from './
 import { IMG_DIR, imgFolderKind } from './imgRuntime';
 import { FRESH_MS, HARD_MAX_AGE_MS } from './shellPolicy';
 import { getShell, invalidatePaths, shellBuildId, shellEnabled, shellFreshOverride } from './shellRuntime';
-import { forgetProduct } from './woo';
+import { forgetAllProducts, forgetProduct } from './woo';
+import { forgetAllGrids } from './storeCatalog';
+import { refreshCatalogTerms } from './catalogTerms';
 import { log, runtimeEnv } from './logger';
 
 /** The disk count is a directory walk: once a minute at most, whatever the number of requests. */
@@ -181,6 +183,11 @@ export async function clearShellPages(): Promise<{ removed: number; failed: numb
   try {
     const store = await getShell();
     if (!store) return null;
+    // The data the pages are rendered from goes first: a page rendered after the clear reads WordPress as it is now, not
+    // a product, a grid or a term list held from before (the term lists are held for ten minutes).
+    forgetAllProducts();
+    forgetAllGrids();
+    await refreshCatalogTerms().catch((err: unknown) => log.warn('[shell] term lists not reloaded for the clear', { err }));
     const cleared = await store.clear();
     disk.invalidate();
     return cleared;
