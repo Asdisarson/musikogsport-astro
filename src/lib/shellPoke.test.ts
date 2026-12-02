@@ -2,14 +2,19 @@ import { describe, expect, it } from 'vitest';
 import { MAX_POKE_PATHS, parseShellPoke } from './shellPoke';
 
 describe('parseShellPoke', () => {
+  it('reads the every-page mark, and refuses one that is not a boolean', () => {
+    expect(parseShellPoke({ pages: true })).toEqual({ stale: [], drop: [], listings: false, products: false, pages: true });
+    expect(parseShellPoke({ pages: 'yes' })).toBeNull();
+  });
   it('accepts stale and drop lists of storefront product or category paths, and the listings flag', () => {
     expect(parseShellPoke({ stale: ['/verslun/skor/vara-1/'], drop: ['/vara/golfsett/'], listings: true })).toEqual({
       stale: ['/verslun/skor/vara-1/'],
       drop: ['/vara/golfsett/'],
       listings: true,
       products: false,
+      pages: false,
     });
-    expect(parseShellPoke({ listings: false })).toEqual({ stale: [], drop: [], listings: false, products: false });
+    expect(parseShellPoke({ listings: false })).toEqual({ stale: [], drop: [], listings: false, products: false, pages: false });
   });
 
   it('accepts Icelandic letters in slugs', () => {
@@ -32,8 +37,8 @@ describe('parseShellPoke', () => {
 
   it('skips a path that is too long, and keeps the others of the same poke (review 6)', () => {
     const long = '/verslun/' + 'a'.repeat(250) + '/';
-    expect(parseShellPoke({ stale: [long, '/vara/a/'], drop: [long] })).toEqual({ stale: ['/vara/a/'], drop: [], listings: false, products: false });
-    expect(parseShellPoke({ stale: [long] })).toEqual({ stale: [], drop: [], listings: false, products: false });
+    expect(parseShellPoke({ stale: [long, '/vara/a/'], drop: [long] })).toEqual({ stale: ['/vara/a/'], drop: [], listings: false, products: false, pages: false });
+    expect(parseShellPoke({ stale: [long] })).toEqual({ stale: [], drop: [], listings: false, products: false, pages: false });
   });
 
   it('refuses bodies that are not the expected shape or are too big', () => {
@@ -43,7 +48,7 @@ describe('parseShellPoke', () => {
     expect(parseShellPoke({ stale: [1] })).toBeNull();
     expect(parseShellPoke({ listings: 'yes' })).toBeNull();
     expect(parseShellPoke({ stale: Array.from({ length: MAX_POKE_PATHS + 1 }, (_, i) => `/vara/p${i}/`) })).toBeNull();
-    expect(parseShellPoke({})).toEqual({ stale: [], drop: [], listings: false, products: false });
+    expect(parseShellPoke({})).toEqual({ stale: [], drop: [], listings: false, products: false, pages: false });
   });
 
   it('drops duplicates', () => {
@@ -56,7 +61,7 @@ import { pokeKeyMatches, readCappedBody, MAX_POKE_BYTES } from './shellPoke';
 
 describe('shell poke: the products flag, the body cap and the optional key (review 4, 8, 9, 20)', () => {
   it('accepts the products flag and refuses a non-boolean one', () => {
-    expect(parseShellPoke({ products: true })).toEqual({ stale: [], drop: [], listings: false, products: true });
+    expect(parseShellPoke({ products: true })).toEqual({ stale: [], drop: [], listings: false, products: true, pages: false });
     expect(parseShellPoke({ products: 'yes' })).toBeNull();
   });
 

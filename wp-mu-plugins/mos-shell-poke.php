@@ -8,6 +8,12 @@
  *  (or gives it back: a cancelled or failed order; a refund is not announced), the page of each product in the order is marked stale, so it is
  *  rendered again. The listings are not marked: they hold no stock.
  *
+ *  Three more changes are announced. A category, brand, tag or attribute term that is edited or deleted marks every
+ *  product page, the listings and every other page stale (a name or an address in breadcrumbs, menus and filters); a
+ *  new term marks the listings. An ordinary WordPress page that is saved while published, published or taken down marks
+ *  every page stale ("pages": the storefront honours it only with the key). A poke that gets no answer, a server error
+ *  or a spent budget is kept and sent once more by a WP-Cron event a minute later.
+ *
  *  Queued while the request runs, then one POST to the storefront at the end of the request (after
  *  fastcgi_finish_request, so the editor is not kept waiting), the same pattern as mos-size-index.php. When the
  *  constant MOS_SHELL_POKE_KEY is defined (here and in the storefront's MOS_SHELL_POKE_KEY), it is sent as the
@@ -24,7 +30,7 @@
  *  A path longer than the storefront takes (200 characters) is logged and not sent; the others are.
  *
  * Author: Músík og Sport
- * Version: 1.3.0
+ * Version: 1.4.0
  */
 
 declare(strict_types=1);
@@ -66,11 +72,11 @@ function mos_shell_poke_fit(array $paths): array {
 /** The JSON bodies for the storefront. Without the key, more than MOS_SHELL_POKE_MAX paths are sent in batches of that
  *  size (the storefront's per-visitor limit is 30 a minute), listings in the first. With the key, one body, and a bulk
  *  change is the "products" mark. Pure. */
-function mos_shell_poke_bodies(array $stale, array $drop, bool $listings, bool $keyed): array {
+function mos_shell_poke_bodies(array $stale, array $drop, bool $listings, bool $keyed, bool $products = false, bool $pages = false): array {
     $stale = mos_shell_poke_fit($stale);
     $drop = mos_shell_poke_fit($drop);
     if ($keyed) {
-        $body = mos_shell_poke_body($stale, $drop, $listings);
+        $body = mos_shell_poke_body($stale, $drop, $listings, $products, $pages);
         return $body === null ? [] : [$body];
     }
     $bodies = [];
@@ -80,7 +86,8 @@ function mos_shell_poke_bodies(array $stale, array $drop, bool $listings, bool $
             error_log('[mos-shell-poke] ' . (count($stale) + count($drop)) . ' paths not sent: the batch limit is ' . MOS_SHELL_POKE_BATCHES . ' pokes; the pages stay until their lifetime ends');
             break;
         }
-        $body = mos_shell_poke_body(array_slice($stale, $i * MOS_SHELL_POKE_MAX, MOS_SHELL_POKE_MAX), array_slice($drop, $i * MOS_SHELL_POKE_MAX, MOS_SHELL_POKE_MAX), $listings && $i === 0);
+        // The marks ride in the first batch. Without the key the storefront refuses the two broad ones (and says so in its log).
+        $body = mos_shell_poke_body(array_slice($stale, $i * MOS_SHELL_POKE_MAX, MOS_SHELL_POKE_MAX), array_slice($drop, $i * MOS_SHELL_POKE_MAX, MOS_SHELL_POKE_MAX), $listings && $i === 0, $products && $i === 0, $pages && $i === 0);
         if ($body !== null) { $bodies[] = $body; }
     }
     return $bodies;
@@ -88,16 +95,18 @@ function mos_shell_poke_bodies(array $stale, array $drop, bool $listings, bool $
 
 /** The JSON body for the storefront, or null when there is nothing to say. Paths are de-duplicated. More than
  *  MOS_SHELL_POKE_MAX paths of either kind cannot be named in one poke: the body then carries "products": true (every
- *  product page is stale, and the storefront's loaders are forgotten) and the first paths as well. */
-function mos_shell_poke_body(array $stale, array $drop, bool $listings, bool $products = false): ?string {
+ *  product page is stale, and the storefront's loaders are forgotten) and the first paths as well. "pages": true says
+ *  every stored page is stale, of every kind. */
+function mos_shell_poke_body(array $stale, array $drop, bool $listings, bool $products = false, bool $pages = false): ?string {
     $stale = mos_shell_poke_fit($stale);
     $drop = mos_shell_poke_fit($drop);
     if (count($stale) > MOS_SHELL_POKE_MAX || count($drop) > MOS_SHELL_POKE_MAX) { $products = true; }
     $stale = array_slice($stale, 0, MOS_SHELL_POKE_MAX);
     $drop = array_slice($drop, 0, MOS_SHELL_POKE_MAX);
-    if (!$stale && !$drop && !$listings && !$products) { return null; }
+    if (!$stale && !$drop && !$listings && !$products && !$pages) { return null; }
     $body = ['stale' => $stale, 'drop' => $drop, 'listings' => $listings];
     if ($products) { $body['products'] = true; }
+    if ($pages) { $body['pages'] = true; }
     return (string) wp_json_encode($body);
 }
 
@@ -124,13 +133,16 @@ function mos_shell_poke_scheduled(): bool {
     return function_exists('doing_action') && (doing_action('wc_product_start_scheduled_sale') || doing_action('wc_product_end_scheduled_sale'));
 }
 
-/** The queue with more paths and the listings mark added. Each path is kept once, in the order it was first queued, so a
- *  change that WooCommerce's save hooks send too (the same product, the same request) is one entry, not two. Pure. */
-function mos_shell_poke_merge(array $queue, array $stale, array $drop, bool $listings): array {
+/** The queue with more paths and marks added. Each path is kept once, in the order it was first queued, so a
+ *  change that WooCommerce's save hooks send too (the same product, the same request) is one entry, not two. A mark
+ *  once set stays set. Pure. */
+function mos_shell_poke_merge(array $queue, array $stale, array $drop, bool $listings, bool $products = false, bool $pages = false): array {
     return [
         'stale' => array_values(array_unique(array_merge($queue['stale'] ?? [], $stale))),
         'drop' => array_values(array_unique(array_merge($queue['drop'] ?? [], $drop))),
         'listings' => (bool) ($queue['listings'] ?? false) || $listings,
+        'products' => (bool) ($queue['products'] ?? false) || $products,
+        'pages' => (bool) ($queue['pages'] ?? false) || $pages,
     ];
 }
 
@@ -176,7 +188,7 @@ function mos_shell_poke_shutdown_priority(): ?int {
  *  passed) is sent by a late flush: WordPress does not run a shutdown priority it has already passed, so that case goes
  *  on PHP's own shutdown list instead. One late flush sends everything queued before it runs, so a bulk save is still
  *  one POST, not one per product. */
-function mos_shell_poke_queue(array $stale, array $drop, bool $listings): void {
+function mos_shell_poke_queue(array $stale, array $drop, bool $listings, bool $products = false, bool $pages = false): void {
     $registered = has_action('shutdown', 'mos_shell_poke_flush') !== false;
     $late = !empty($GLOBALS['mos_shell_poke_flushed']) || mos_shell_poke_flush_missed(mos_shell_poke_shutdown_priority(), $registered);
     if (!$late) {
@@ -193,7 +205,7 @@ function mos_shell_poke_queue(array $stale, array $drop, bool $listings): void {
             error_log('[mos-shell-poke] pokes queued after ' . MOS_SHELL_POKE_LATE_MAX . ' late flushes are not sent: those pages stay as they were for now');
         }
     }
-    $GLOBALS['mos_shell_poke'] = mos_shell_poke_merge($GLOBALS['mos_shell_poke'] ?? [], $stale, $drop, $listings);
+    $GLOBALS['mos_shell_poke'] = mos_shell_poke_merge($GLOBALS['mos_shell_poke'] ?? [], $stale, $drop, $listings, $products, $pages);
 }
 
 /** The paths of a 429 answer that the storefront did not apply: a poke cut short by its budget applies what it can and
@@ -205,7 +217,7 @@ function mos_shell_poke_untaken(string $response_body): array {
 }
 
 /** The body to send again: the sent body with only the paths that were left out, in the same stale and drop lists.
- *  The listings and products marks are not paths, so they are not sent again. Null when none of the paths is left. Pure. */
+ *  The listings, products and pages marks are not paths, so they are not sent again. Null when none of the paths is left. Pure. */
 function mos_shell_poke_resend_body(string $sent, array $untaken): ?string {
     $body = json_decode($sent, true);
     if (!is_array($body) || !$untaken) { return null; }
@@ -220,6 +232,12 @@ function mos_shell_poke_resend_body(string $sent, array $untaken): ?string {
 function mos_shell_poke_retry_after(?string $header): int {
     $secs = is_string($header) && ctype_digit(trim($header)) ? (int) trim($header) : 60;
     return max(1, min(60, $secs));
+}
+
+/** Whether a poke that was not applied is worth sending once more: no answer at all (a restart, a timeout), a server
+ *  error, or a spent budget. An answer that would be the same again (a refused shape or key) is not. Pure. */
+function mos_shell_poke_retry(int $code): bool {
+    return $code === 0 || $code === 429 || $code >= 500;
 }
 
 /** Where pokes go and the headers they carry, or null when no storefront address is configured. */
@@ -245,22 +263,26 @@ const MOS_SHELL_POKE_RESEND_OPTION = 'mos_shell_poke_resend_queue';
 /** The most the waiting bodies may weigh together. Refused pokes past it are logged and not sent again, so the option
  *  cannot grow while WP-Cron is not running. */
 const MOS_SHELL_POKE_RESEND_BYTES = 32768;
+/** The most bodies one resend event sends (each can take the 5 s timeout); the rest wait for the next event. */
+const MOS_SHELL_POKE_RESEND_PER_RUN = 5;
 
-/** The waiting bodies with more added: oldest first, each once, until the next would pass the byte cap. Pure. */
+/** The waiting bodies with more added: oldest first, each once. A body that would pass the byte cap is left out; a
+ *  smaller one after it still fits. Pure. */
 function mos_shell_poke_resend_queue(array $waiting, array $more, int $cap): array {
     $out = [];
     $bytes = 0;
     foreach (array_merge($waiting, $more) as $body) {
         if (!is_string($body) || $body === '' || in_array($body, $out, true)) { continue; }
-        if ($bytes + strlen($body) > $cap) { break; }
+        if ($bytes + strlen($body) > $cap) { continue; }
         $out[] = $body;
         $bytes += strlen($body);
     }
     return $out;
 }
 
-/** End of the request: answer the editor first (php-fpm), then tell the storefront once. Never throws; a refused or
- *  failed poke is logged (the page then stays as it was until its own lifetime ends). A 429 that names the paths it
+/** End of the request: answer the editor first (php-fpm), then tell the storefront once. Never throws; a poke that got
+ *  no answer, a server error or a spent budget is logged and sent whole once more (mos_shell_poke_retry); one refused for
+ *  good is only logged (the page then stays as it was until its own lifetime ends). A 429 that names the paths it
  *  did not apply (untaken) is sent again once, with exactly those paths, after its Retry-After: the storefront answers
  *  429 for a partly applied poke too, so that is not a failure. The resend is one cron event over a small queue, never
  *  a wait in this request: a sleeping PHP worker per refused poke could use up the pool during a bulk edit. */
@@ -270,7 +292,7 @@ function mos_shell_poke_flush(): void {
     $GLOBALS['mos_shell_poke'] = null;
     if (!$q) { return; }
     if (function_exists('fastcgi_finish_request')) { fastcgi_finish_request(); }
-    $bodies = mos_shell_poke_bodies($q['stale'], $q['drop'], (bool) $q['listings'], mos_shell_poke_keyed());
+    $bodies = mos_shell_poke_bodies($q['stale'], $q['drop'], (bool) $q['listings'], mos_shell_poke_keyed(), (bool) ($q['products'] ?? false), (bool) ($q['pages'] ?? false));
     $target = mos_shell_poke_target();
     if ($target === null) { return; }
     $resend = [];
@@ -288,7 +310,12 @@ function mos_shell_poke_flush(): void {
             }
         }
         if ($code !== 204 && $code !== 200) {
-            error_log('[mos-shell-poke] storefront answered ' . ($code ?: 'no answer') . ': the page stays as it was for now');
+            $again = mos_shell_poke_retry($code);
+            error_log('[mos-shell-poke] storefront answered ' . ($code ?: 'no answer') . ($again ? ': the poke is sent once more in a minute' : ': the page stays as it was for now'));
+            if ($again) {
+                $resend[] = $body;
+                $after = max($after, 60);
+            }
         }
     }
     if ($resend) { mos_shell_poke_resend_later($resend, $after); }
@@ -322,7 +349,15 @@ function mos_shell_poke_resend(): void {
     delete_option(MOS_SHELL_POKE_RESEND_OPTION);
     $target = mos_shell_poke_target();
     if ($target === null || !is_array($bodies)) { return; }
-    foreach (mos_shell_poke_resend_queue($bodies, [], MOS_SHELL_POKE_RESEND_BYTES) as $body) {
+    $queue = mos_shell_poke_resend_queue($bodies, [], MOS_SHELL_POKE_RESEND_BYTES);
+    // A storefront that is still down answers each body only after the timeout: a run sends a few, and the rest are put
+    // back first (a run that is cut short loses none) for the next event.
+    $later = array_slice($queue, MOS_SHELL_POKE_RESEND_PER_RUN);
+    if ($later) {
+        update_option(MOS_SHELL_POKE_RESEND_OPTION, $later, false);
+        if (!wp_next_scheduled('mos_shell_poke_resend')) { wp_schedule_single_event(time() + 60, 'mos_shell_poke_resend'); }
+    }
+    foreach (array_slice($queue, 0, MOS_SHELL_POKE_RESEND_PER_RUN) as $body) {
         $res = mos_shell_poke_post($target, $body);
         $code = is_wp_error($res) ? 0 : (int) wp_remote_retrieve_response_code($res);
         if ($code !== 204 && $code !== 200) {
@@ -377,7 +412,8 @@ function mos_shell_poke_saved(int $id): void {
 function mos_shell_poke_gone(int $id): void {
     $before = mos_shell_poke_take_before($id);
     if ($id <= 0 || get_post_type($id) !== 'product') { return; }
-    if (!mos_shell_poke_is_editor(defined('WP_CLI') && WP_CLI, current_user_can('edit_products'))) { return; }
+    // A scheduled job that takes a product off the shop counts, like one that puts it on (mos_shell_poke_shown).
+    if (!mos_shell_poke_is_editor(defined('WP_CLI') && WP_CLI, current_user_can('edit_products'), mos_shell_poke_scheduled())) { return; }
     $path = $before ?? mos_shell_poke_path_of($id);
     mos_shell_poke_queue([], $path ? [$path] : [], true);
 }
@@ -455,4 +491,45 @@ add_action('transition_post_status', static function (string $new, string $old, 
     $change = mos_shell_poke_visibility_change($old, $new);
     if ($change === 'hidden') { mos_shell_poke_gone((int) $post->ID); }
     elseif ($change === 'shown') { mos_shell_poke_shown($post, $new); }
+}, 10, 3);
+
+/** The taxonomies whose terms a product page or a listing shows: categories, brands, tags and product attributes. Pure. */
+function mos_shell_poke_term_taxonomy(string $taxonomy): bool {
+    return in_array($taxonomy, ['product_cat', 'product_brand', 'product_tag'], true) || strncmp($taxonomy, 'pa_', 3) === 0;
+}
+
+/** Who may announce a term or a page change: an editor, WP-CLI, or a scheduled job. */
+function mos_shell_poke_may(string $cap): bool {
+    return mos_shell_poke_is_editor(defined('WP_CLI') && WP_CLI, current_user_can($cap), mos_shell_poke_scheduled());
+}
+
+/** A term that was edited or deleted: its name or address is in product pages (breadcrumbs, the product's own address
+ *  under its category), in the listings and in the menus of every page. No list of paths says that, so the marks do. */
+function mos_shell_poke_term_changed($term_id, $tt_id = 0, $taxonomy = ''): void {
+    if (!mos_shell_poke_term_taxonomy((string) $taxonomy) || !mos_shell_poke_may('edit_products')) { return; }
+    mos_shell_poke_queue([], [], true, true, true);
+}
+
+/** A new term is in no product page yet: only the listings (their filters and category lists) can show it. A product
+ *  save creates terms too (a new tag, a new size), so this must stay as cheap as the save's own listings mark. */
+function mos_shell_poke_term_created($term_id, $tt_id = 0, $taxonomy = ''): void {
+    if (!mos_shell_poke_term_taxonomy((string) $taxonomy) || !mos_shell_poke_may('edit_products')) { return; }
+    mos_shell_poke_queue([], [], true);
+}
+add_action('edited_term', 'mos_shell_poke_term_changed', 10, 3);
+add_action('delete_term', 'mos_shell_poke_term_changed', 10, 3);
+add_action('created_term', 'mos_shell_poke_term_created', 10, 3);
+
+/** Whether a status change of a post is one a visitor can see on an ordinary page: a published page saved, a page
+ *  published, or a published page taken down. Pure. */
+function mos_shell_poke_page_changed(string $post_type, string $old, string $new): bool {
+    return $post_type === 'page' && ($old === 'publish' || $new === 'publish');
+}
+
+// An ordinary page (terms, opening hours, sizes): the storefront keeps it for a day and other pages show parts of it
+// (the opening hours), so every page is marked. The front page's own fields have their own poke (mos-headless-api.php).
+add_action('transition_post_status', static function ($new, $old, $post): void {
+    if (!$post instanceof WP_Post || !mos_shell_poke_page_changed((string) $post->post_type, (string) $old, (string) $new)) { return; }
+    if (!mos_shell_poke_may('edit_pages')) { return; }
+    mos_shell_poke_queue([], [], false, false, true);
 }, 10, 3);

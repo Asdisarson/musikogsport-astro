@@ -3,7 +3,7 @@ import { createLimiter } from '../../lib/rateLimit';
 import { jsonResponse, tooManyRequests } from '../../lib/http';
 import { log, runtimeEnv } from '../../lib/logger';
 import { parseShellPoke, pokeKeyMatches, readCappedBody } from '../../lib/shellPoke';
-import { dropPage, invalidateListings, invalidatePaths, invalidateProducts, knowsPath } from '../../lib/shellRuntime';
+import { dropPage, invalidateAllPages, invalidateListings, invalidatePaths, invalidateProducts, knowsPath } from '../../lib/shellRuntime';
 import { forgetAllProducts, forgetProduct, productCached } from '../../lib/woo';
 import { forgetAllGrids } from '../../lib/storeCatalog';
 import { refreshCatalogTerms } from '../../lib/catalogTerms';
@@ -20,7 +20,8 @@ export const prerender = false;
 // stranger can cause are bounded per address. Only a path the store holds, or has a render waiting for, also spends the
 // shared pool (600 a minute for the whole process), forgets the cached product and is marked or dropped; any other path
 // costs nothing more. Several addresses can still spend the shared pool between them on known paths: only the key closes
-// that. The "every product" mark is refused (WordPress sends bulk changes in batches then). A listings mark is honoured
+// that. The "every product" mark is refused (WordPress sends bulk changes in batches then), and so is the "every page"
+// mark (an ordinary page or a category was edited: those pages then wait out their lifetime). A listings mark is honoured
 // at most once in five minutes, and that window is used only once the mark is applied. A poke cut short by a budget is
 // answered 429 with the paths it did not apply, so the sender can resend exactly those. Refusals are counted and logged
 // once a minute, never with their bodies or paths.
@@ -143,6 +144,7 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
     return jsonResponse({ message: 'Ógild beiðni.' }, 400);
   }
   let productsOk = poke.products;
+  let pagesOk = poke.pages;
   let listingsOk = poke.listings;
   let stale = poke.stale;
   let drop = poke.drop;
@@ -151,8 +153,9 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
   let forget = [...stale, ...drop];
   let claimed = false;
   if (!key) {
-    if (poke.products) {
+    if (poke.products || poke.pages) {
       productsOk = false;
+      pagesOk = false;
       refuse('bulk-needs-key');
     }
     const address = `ip:${visitorKey({ request, clientAddress })}`;
@@ -194,18 +197,19 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
   // Here, after the refusals above, so a poke that is turned away reloads nothing; and only for a poke that says something
   // changed (a path, the listings, the products), so an empty body costs WordPress no sweep. The listings mark counts as
   // asked for, not as granted: its five-minute window is not what a new filter option waits for.
-  if (forget.length > 0 || poke.listings || productsOk) reloadTermsSoon();
+  if (forget.length > 0 || poke.listings || productsOk || pagesOk) reloadTermsSoon();
   // The cached product and grids go before any mark or drop is set: a render that reads the cache from here on sees the
   // change WordPress has already saved. Unkeyed, this comes after the store lookup above, and forgets the cached product
   // of a path the store holds or whose product is cached (a path neither holds costs nothing); it still comes before
   // their marks.
   for (const p of forget) forgetProduct(slugOf(p));
-  if (productsOk) forgetAllProducts();
-  if (productsOk || listingsOk) forgetAllGrids();
+  if (productsOk || pagesOk) forgetAllProducts();
+  if (productsOk || pagesOk || listingsOk) forgetAllGrids();
   try {
     if (stale.length) await invalidatePaths(stale);
     for (const p of drop) await dropPage(p);
     if (productsOk) await invalidateProducts();
+    if (pagesOk) await invalidateAllPages();
     if (listingsOk) {
       await invalidateListings();
       // The window is used only now that the mark is applied: a failed mark leaves it open for the sender's retry.
@@ -218,7 +222,7 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
   } finally {
     if (claimed) listingsBusy = false;
   }
-  log.info('shell poke', { stale: stale.length, drop: drop.length, untaken: untaken.length, listings: listingsOk, products: productsOk });
+  log.info('shell poke', { stale: stale.length, drop: drop.length, untaken: untaken.length, listings: listingsOk, products: productsOk, pages: pagesOk });
   if (untaken.length > 0) return budgetRefused(untaken);
   return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } });
 };

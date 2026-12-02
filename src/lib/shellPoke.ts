@@ -1,5 +1,6 @@
 // The body of POST /api/shell-refresh (wp-mu-plugins/mos-shell-poke.php): storefront paths to mark stale, paths to
-// drop, whether the listings are stale, and whether every product is (a bulk change: one mark, not a list).
+// drop, whether the listings are stale, whether every product is (a bulk change: one mark, not a list), and whether
+// every page of every kind is (an ordinary page or a category was edited: honoured only with the key).
 // Pure; SERVER-ONLY by use. Strict on purpose: without MOS_SHELL_POKE_KEY the route needs no secret, so the only
 // thing a stranger can do is mark a page stale (it keeps being served) or drop one (it is rendered again on the next
 // request), for paths of this shape, and only within a budget of path actions (src/pages/api/shell-refresh.ts).
@@ -16,6 +17,8 @@ export interface ShellPoke {
   drop: string[];
   listings: boolean;
   products: boolean;
+  /** Every stored page, of every kind. */
+  pages: boolean;
 }
 
 function pathList(v: unknown): string[] | null {
@@ -41,7 +44,8 @@ export function parseShellPoke(body: unknown): ShellPoke | null {
   if (!stale || !drop) return null;
   if (b.listings !== undefined && typeof b.listings !== 'boolean') return null;
   if (b.products !== undefined && typeof b.products !== 'boolean') return null;
-  return { stale, drop, listings: b.listings === true, products: b.products === true };
+  if (b.pages !== undefined && typeof b.pages !== 'boolean') return null;
+  return { stale, drop, listings: b.listings === true, products: b.products === true, pages: b.pages === true };
 }
 
 /** The request body as text, or null when it is larger than `max` bytes. The length is checked before the body is
