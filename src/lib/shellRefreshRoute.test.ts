@@ -14,6 +14,7 @@ const m = vi.hoisted(() => {
       invalidatePaths: async (ps: string[]) => void calls.push(`stale:${ps.join(',')}`),
       dropPage: async (p: string) => void calls.push(`drop:${p}`),
       invalidateProducts: async () => void calls.push('products'),
+      invalidateAllPages: async () => void calls.push('pages'),
       invalidateListings: async () => void calls.push('listings'),
       knowsPath: async (p: string) => m.known.has(p),
       forgetProduct: (slug: string) => void calls.push(`forget:${slug}`),
@@ -34,6 +35,7 @@ vi.mock('../lib/shellRuntime', () => ({
   invalidatePaths: m.fns.invalidatePaths,
   dropPage: m.fns.dropPage,
   invalidateProducts: m.fns.invalidateProducts,
+  invalidateAllPages: m.fns.invalidateAllPages,
   invalidateListings: m.fns.invalidateListings,
   knowsPath: m.fns.knowsPath,
 }));
@@ -76,6 +78,27 @@ function poke(body: unknown, opts: { addr?: string; key?: string } = {}) {
     clientAddress: opts.addr ?? '10.0.0.1',
   } as never);
 }
+
+describe('POST /api/shell-refresh: the every-page mark (an ordinary page or a category was edited)', () => {
+  it('marks every stored page with the key, after the caches are forgotten', async () => {
+    process.env.MOS_SHELL_POKE_KEY = 'secret-key';
+    const res = await poke({ pages: true }, { key: 'secret-key' });
+    expect(res.status).toBe(204);
+    expect(m.calls).toEqual(['forgetAllProducts', 'grids', 'pages']);
+  });
+
+  it('reloads the term lists, as any poke that says something changed does', async () => {
+    process.env.MOS_SHELL_POKE_KEY = 'secret-key';
+    vi.useFakeTimers();
+    try {
+      await poke({ pages: true }, { key: 'secret-key' });
+      await vi.advanceTimersByTimeAsync(31_000);
+      expect(m.terms.count).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
 
 describe('POST /api/shell-refresh: the cache is forgotten before anything is marked (review 4)', () => {
   it('forgets the product and grids before the stale mark, the drop, and the bulk marks', async () => {
@@ -226,6 +249,16 @@ describe('POST /api/shell-refresh: without the key (review 5, 9)', () => {
   it('still refuses the every-product mark without the key', async () => {
     await poke({ products: true });
     expect(m.calls).not.toContain('products');
+  });
+
+  it('refuses the every-page mark without the key', async () => {
+    expect((await poke({ pages: true })).status).toBe(204);
+    expect(m.calls).toEqual([]); // nothing marked, and no cache forgotten for it
+  });
+
+  it('applies only the listings of an unkeyed poke that also carries the two broad marks', async () => {
+    expect((await poke({ pages: true, products: true, listings: true })).status).toBe(204);
+    expect(m.calls).toEqual(['grids', 'listings']);
   });
 });
 
