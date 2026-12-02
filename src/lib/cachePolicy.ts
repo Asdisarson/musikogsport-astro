@@ -15,6 +15,13 @@
 
 export const PUBLIC_HTML = 'public, max-age=0, s-maxage=300, stale-while-revalidate=60';
 
+/** Whether the CDN may hold this public page. Not while the shop is closed for maintenance, and not a stored page that
+ *  is served stale (X-Mos-Shell: stale): that copy is the one being replaced, and held for another five minutes at the
+ *  CDN it would outlive the render that replaces it. The next request gets the fresh page, which is held. */
+export function cdnMayKeep(maintenance: boolean, shell: string | null): boolean {
+  return !maintenance && shell !== 'stale';
+}
+
 // Per-shopper pages and APIs: the cart, checkout and thank-you page, the account area, the wishlist, sign-out, and
 // the cart / checkout / order / account APIs, and the waitlist API (its GET answers the signed-in customer's address).
 const PERSONAL = [/^\/karfa\//, /^\/gera-upp(\/|$)/, /^\/min-sida(\/|$)/, /^\/oskalisti(\/|$)/, /^\/utskra(\/|$)/, /^\/api\/(cart|checkout|order|waitlist)(\/|$)/, /^\/api\/account\//];

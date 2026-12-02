@@ -363,7 +363,7 @@ hash), and keep `frame-ancestors`, `form-action` and the rest in the middleware 
 Cloudflare is in front of the app and ignores `Vary: Cookie`, so the rules (`src/lib/cachePolicy.ts`, applied by the
 middleware) never rely on `Vary`. Public pages are the same for every visitor (no public page reads a cookie; cart
 count, wishlist and consent are drawn in the browser), so they may be held at the CDN for five minutes
-(`s-maxage=300`, and `stale-while-revalidate=60` after that).
+(`s-maxage=300`, and `stale-while-revalidate=60` after that). A stored page that is served stale (`X-Mos-Shell: stale`: the copy being replaced after a poke or at the end of its lifetime) is sent `no-cache` instead, so the CDN does not hold the old copy for another five minutes; the next request gets the fresh render, which is held.
 
 Cloudflare only stores HTML once a rule makes it eligible. In the Cloudflare dashboard: **Caching → Cache Rules →
 Create rule**: *Hostname equals* `musikogsport.is` → **Eligible for cache**, Edge TTL **Use cache-control header if
@@ -493,7 +493,7 @@ JSON (`no-store`). `POST /api/shell-admin` takes `{"action": …}`:
 - `stop`: asks the walk to stop before its next page (202; the pause after the current page still runs first). 409 `not-running`.
 - `refresh` with `"path"`: marks one stored page stale, so the next visit renders it (200). The path must be a storefront
   product or category path (`/vara/nafn/`, `/verslun/flokkur/nafn/`); anything else, a full URL included, is 400.
-- `clear`: drops every stored page of this build and answers 200 with `removed` and `failed`. `failed` counts page files that
+- `clear`: drops every stored page of this build and answers 200 with `removed` and `failed`. It first forgets the products, grids and term lists the app holds in memory, so the pages rendered after it read WordPress as it is now. `failed` counts page files that
   could not be removed; above zero, some may still be served, and the page warns. A clear holds the run slot, so a walk
   cannot start meanwhile. 409 `running` while a walk goes, `clearing` while another clear goes, `store-off` when the store
   is off.

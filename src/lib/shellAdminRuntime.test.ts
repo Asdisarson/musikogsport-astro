@@ -9,6 +9,11 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 vi.mock('astro:env/server', () => ({ WP_INTERNAL_URL: 'http://wp.test', MOS_CLIENT_IP_HEADER: undefined, MOS_TRUSTED_PROXY_HOPS: 0, getSecret: () => undefined }));
 vi.mock('astro:env/client', () => ({ MOS_MEDIA_BASE_URL: 'https://media.test' }));
+// What a clear must also forget: the data a page is rendered from. Counted here; the rest of each module is the real one.
+const forgot = vi.hoisted(() => ({ calls: [] as string[] }));
+vi.mock('./woo', async (orig) => ({ ...(await orig<typeof import('./woo')>()), forgetAllProducts: () => void forgot.calls.push('products') }));
+vi.mock('./storeCatalog', async (orig) => ({ ...(await orig<typeof import('./storeCatalog')>()), forgetAllGrids: () => void forgot.calls.push('grids') }));
+vi.mock('./catalogTerms', async (orig) => ({ ...(await orig<typeof import('./catalogTerms')>()), refreshCatalogTerms: async () => (forgot.calls.push('terms'), false) }));
 
 let dir: string;
 beforeAll(async () => {
@@ -75,7 +80,10 @@ describe('shellAdminStatus and the store actions', () => {
     expect(await refreshShellPath('/vara/a/')).toBe(true);
     expect(await store!.get(a.key, Date.now())).toMatchObject({ state: 'stale' });
 
+    forgot.calls.length = 0;
     expect(await clearShellPages()).toEqual({ removed: 2, failed: 0 });
+    // The pages are rendered again from WordPress as it is now, not from products, grids and term lists held in memory.
+    expect(forgot.calls.sort()).toEqual(['grids', 'products', 'terms']);
     const after = await shellAdminStatus(2);
     // The clear drops the cached count, so the next status counts again.
     expect(after.store).toMatchObject({ pagesInMemory: 0, pagesOnDisk: 0 });

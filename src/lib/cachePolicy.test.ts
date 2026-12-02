@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PUBLIC_HTML, cacheControlFor, isPersonalPath } from './cachePolicy';
+import { PUBLIC_HTML, cacheControlFor, cdnMayKeep, isPersonalPath } from './cachePolicy';
 
 const base = { method: 'GET', status: 200, current: null, setsCookie: false, isHtml: true, cdn: true };
 
@@ -101,5 +101,22 @@ describe('cacheControlFor: a listing filtered by stock (owner rule 1)', () => {
   it('leaves a redirect its own, and any other listing public', () => {
     expect(cacheControlFor({ ...base, path: '/verslun/skor/', stockFiltered: true, status: 301, current: 'public, max-age=60' })).toBe('public, max-age=60');
     expect(cacheControlFor({ ...base, path: '/verslun/skor/' })).toBe(PUBLIC_HTML);
+  });
+});
+
+describe('cdnMayKeep', () => {
+  it('lets the CDN keep a fresh or newly rendered page', () => {
+    expect(cdnMayKeep(false, 'hit')).toBe(true);
+    expect(cdnMayKeep(false, 'miss')).toBe(true);
+    expect(cdnMayKeep(false, null)).toBe(true);
+  });
+
+  it('keeps a stale stored page out of the CDN: its fresh render is the one to hold for five minutes', () => {
+    expect(cdnMayKeep(false, 'stale')).toBe(false);
+  });
+
+  it('keeps everything out while the shop is closed for maintenance', () => {
+    expect(cdnMayKeep(true, 'hit')).toBe(false);
+    expect(cdnMayKeep(true, null)).toBe(false);
   });
 });

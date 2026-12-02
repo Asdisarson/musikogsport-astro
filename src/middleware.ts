@@ -4,6 +4,7 @@ import { slashRedirect } from './lib/paths';
 import { movedTeamTarget, parseLiveFilters, unfilteredTarget } from './lib/liveFilters';
 import { searchOnlyQuery } from './lib/facets';
 import { finishResponse } from './lib/responseHeaders';
+import { cdnMayKeep } from './lib/cachePolicy';
 import { isCanonicalHost } from './lib/seo';
 import { hstsEnabled, securityHeaders } from './lib/securityHeaders.mjs';
 import { MEDIA_BASE_URL } from './lib/img';
@@ -298,7 +299,7 @@ export const onRequest = defineMiddleware(async (ctx, next) => {
   // search engines. On the real host nothing is added.
   const headers = isCanonicalHost(ctx.url.host, ctx.site) ? HEADERS : [...HEADERS, NOINDEX];
   // The query goes in so a stock-filtered listing (?lager=1) is sent no-store at the CDN, not held for 5 minutes.
-  const out = finishResponse(res, { path, method, cookiesPending: !ctx.cookies.headers().next().done, cdn: !MAINTENANCE.enabled, headers, query: ctx.url.searchParams });
+  const out = finishResponse(res, { path, method, cookiesPending: !ctx.cookies.headers().next().done, cdn: cdnMayKeep(MAINTENANCE.enabled, shell), headers, query: ctx.url.searchParams });
   if (shell !== null) out.headers.set('X-Mos-Shell', shell);
   const fields = { method, path, status: out.status, ms: Math.round(performance.now() - started) };
   // The shop closed on purpose is not an outage: keep it out of the warnings.
