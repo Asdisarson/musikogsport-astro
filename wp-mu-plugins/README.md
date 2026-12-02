@@ -23,7 +23,8 @@ live at `app/public/wp-content/mu-plugins/` (outside this repo).
     (`/karfa/`) or in the checkout review. The tick is kept on the cart line in the WooCommerce session
     (`mos_exchange_slip`; the storefront posts `{ key, wanted }` to the Store API's `cart/extensions` route, namespace
     `mos-exchange-slip`) and each cart line reports `extensions.mos.exchange_slip` / `exchange_slip_allowed`.
-    A sale product gets none ("Ekki er settur skiptimiði á útsöluvörur"): it cannot be ticked, and a line whose product
+    A sale product gets none ("Ekki er settur skiptimiði á útsöluvörur"): the storefront shows no tick on it (and no
+    note), the server refuses one, and a line whose product
     went on sale after the tick loses it. At checkout the tick becomes order-line meta `mos_exchange_slip`, shown as
     "Skiptimiði: Já" under the product on the order screen, in the order emails and on the customer's order view.
     The order's `skiptimidi` meta is set whenever a line carries one, so what staff read today still works. The
