@@ -1412,7 +1412,9 @@
   .review-table tbody td:last-child, .review-table tfoot td { text-align: right; white-space: nowrap; }
   .review-table__item td:first-child { width: 100%; }   /* the product name takes the room, not the price */
   .review-table__product { display: flex; align-items: flex-start; gap: 16px; }
-  .review-table__thumb { flex: none; width: 80px; aspect-ratio: 1; background: var(--surface); }
+  /* A stated height, not aspect-ratio: in Safari the picture's natural height (500px for a 500x500 one) counts as
+     the box's minimum, and aspect-ratio gives way to it: an 80x500 grey box (owner's report, 2026-12-04). */
+  .review-table__thumb { flex: none; display: block; width: 80px; height: 80px; overflow: hidden; background: var(--surface); }
   .review-table__thumb img { width: 100%; height: 100%; object-fit: contain; mix-blend-mode: multiply; }
   .review-table__name { min-width: 0; font-weight: 500; }
   .review-table__meta { display: block; font-weight: 400; color: var(--meta); }
