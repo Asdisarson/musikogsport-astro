@@ -5,6 +5,7 @@ import { formatISK, formatStoreMoney } from '../lib/format';
 import { decodeEntities } from '../lib/decode';
 import { cartSubtotal, cartViewState, lineHref, lineSubtotal, variationText } from '../lib/cartView';
 import type { ShippingBar } from '../lib/shippingBar';
+import { isDomestic } from '../lib/addressRules';
 import { CartLoadError, LineImage, QtyStepper, RemoveButton } from './CartParts';
 import ShippingBarView from './ShippingBarView';
 
@@ -116,7 +117,7 @@ export default function CartDrawer({ shippingBar = null }: { shippingBar?: Shipp
               <span>Millisamtala:</span>
               <span>{formatISK(cartSubtotal($cart))}</span>
             </p>
-            {shippingBar && <ShippingBarView bar={shippingBar} subtotal={cartSubtotal($cart, shippingBar.includeTaxes)} />}
+            {shippingBar && isDomestic($cart?.shipping_address?.country) && <ShippingBarView bar={shippingBar} subtotal={cartSubtotal($cart, shippingBar.includeTaxes)} />}
             <a className="btn-dark btn-block" href="/gera-upp/" onClick={closeCart}>Ganga frá pöntun</a>
             <a className="btn-outline btn-block" href="/karfa/" onClick={closeCart}>Skoða körfu</a>
           </div>

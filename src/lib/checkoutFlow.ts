@@ -5,6 +5,7 @@ import type { Origin } from './origin';
 import { decodeEntities } from './decode';
 import { paymentRedirectTarget } from './checkoutRedirect';
 import { CHECKOUT_RECOVERY_POLL } from './timeouts';
+import { HOME_COUNTRY } from './addressRules';
 
 /** The checkout form's address fields (billing; the shipping form uses the same shape without e-mail). */
 export interface FormAddress {
@@ -17,6 +18,10 @@ export interface FormAddress {
   city: string;
   phone: string;
   email: string;
+  /** ISO code of the country chosen in the form (lib/addressRules). */
+  country: string;
+  /** The state's code or name, for a country that asks for one; '' otherwise. */
+  state: string;
 }
 
 /** A Store API address from the form. The shopper's phone (billing) goes on both, as on live. */
@@ -28,9 +33,9 @@ export function addressFor(a: FormAddress, phone: string) {
     address_1: a.address_1.trim(),
     address_2: a.address_2.trim(),
     city: a.city.trim(),
-    state: '',
+    state: a.state.trim(),
     postcode: a.postcode.trim(),
-    country: 'IS',
+    country: a.country.trim().toUpperCase() || HOME_COUNTRY,
     phone: phone.trim(),
   };
 }

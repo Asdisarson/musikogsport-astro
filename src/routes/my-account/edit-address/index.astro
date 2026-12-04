@@ -1,4 +1,5 @@
 ---
+import { loadCountries } from '../../../lib/countries';
 import AccountLayout from '../../../components/AccountLayout.astro';
 import { currentUser } from '../../../lib/auth';
 import { loadCustomer, UNAVAILABLE_TEXT } from '../../../lib/account';
@@ -16,9 +17,10 @@ const loaded = await loadCustomer(user.id);
 const down = loaded === 'unavailable';
 if (down) markUnavailable(Astro.response);
 const customer = down ? null : loaded;
+const countries = await loadCountries();
 const cards = [
-  { type: 'billing', title: 'Greiðsluheimilisfang', lines: addressLines(customer?.billing ?? {}) },
-  { type: 'shipping', title: 'Sendingarheimilisfang', lines: addressLines(customer?.shipping ?? {}) },
+  { type: 'billing', title: 'Greiðsluheimilisfang', lines: addressLines(customer?.billing ?? {}, countries.billing) },
+  { type: 'shipping', title: 'Sendingarheimilisfang', lines: addressLines(customer?.shipping ?? {}, countries.shipping) },
 ];
 const notice = down
   ? { kind: 'error' as const, text: UNAVAILABLE_TEXT }

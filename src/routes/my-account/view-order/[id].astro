@@ -1,4 +1,5 @@
 ---
+import { loadCountries } from '../../../lib/countries';
 import AccountLayout from '../../../components/AccountLayout.astro';
 import Base from '../../../layouts/Base.astro';
 import NotFound from '../../../components/NotFound.astro';
@@ -38,8 +39,9 @@ const rows: { label: string; amount?: string; text?: string }[] = order
       ...(order.payment_method_title ? [{ label: 'Greiðslumáti:', text: order.payment_method_title }] : []),
     ]
   : [];
-const billing = order ? addressLines(order.billing) : [];
-const shipping = order ? addressLines(order.shipping) : [];
+const countries = order ? await loadCountries() : null;
+const billing = order && countries ? addressLines(order.billing, countries.billing) : [];
+const shipping = order && countries ? addressLines(order.shipping, countries.shipping) : [];
 ---
 
 {

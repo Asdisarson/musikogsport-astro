@@ -4,6 +4,8 @@ import { currentUser } from '../../../lib/auth';
 import { loadCustomer, updateCustomer, UNAVAILABLE_TEXT } from '../../../lib/account';
 import { markUnavailable, sameOrigin } from '../../../lib/http';
 import { addressFormFields, addressFromForm, addressProblems, type Address, type AddressField } from '../../../lib/accountFormat';
+import { loadCountries } from '../../../lib/countries';
+import { STATE_LABEL, startCountry, withSavedCountry } from '../../../lib/addressRules';
 
 export const prerender = false;
 Astro.response.headers.set('Cache-Control', 'no-store');
@@ -13,7 +15,11 @@ if (type !== 'billing' && type !== 'shipping') return Astro.redirect('/min-sida/
 const user = await currentUser(Astro.cookies);
 if (!user) return Astro.redirect('/min-sida/');
 const title = type === 'billing' ? 'Greiðsluheimilisfang' : 'Sendingarheimilisfang';
-const fields = addressFormFields(type);
+// Billing: where the shop sells to. Delivery: where it ships to. Plus the country the address is in now, so saving
+// never moves an address whose country the shop stopped listing (or whose list could not be read) to Iceland.
+const [listed, loaded] = await Promise.all([loadCountries(), loadCustomer(user.id)]);
+const saved = loaded === 'unavailable' ? null : ((type === 'billing' ? loaded?.billing : loaded?.shipping) ?? {});
+const allowed = withSavedCountry(listed[type], saved?.country);
 
 // The form posts to this page, so a submission that cannot be saved comes back with what the customer typed and
 // with each problem at its own field. Only the signed-in customer's own address is written.
@@ -23,11 +29,12 @@ let saveFailed = false;
 if (Astro.request.method === 'POST') {
   if (!sameOrigin(Astro.request, Astro.url)) return new Response('Forbidden', { status: 403 });
   const form = await Astro.request.formData().catch(() => null);
-  if (!form) {
+  // Without the saved address there is no telling which country it is in: do not write over it.
+  if (!form || saved === null) {
     saveFailed = true;
   } else {
-    submitted = addressFromForm(form, type);
-    problems = addressProblems(submitted, type);
+    submitted = addressFromForm(form, type, allowed, saved.country);
+    problems = addressProblems(submitted, type, startCountry(allowed, submitted.country));
     if (problems.size === 0) {
       try {
         await updateCustomer(user.id, { [type]: submitted });
@@ -44,13 +51,16 @@ let down = false;
 if (submitted) {
   a = submitted;
 } else {
-  const loaded = await loadCustomer(user.id);
   // WooCommerce down: no form (blank fields a customer could submit), a 503 with the outage notice instead.
-  down = loaded === 'unavailable';
+  down = saved === null;
   if (down) markUnavailable(Astro.response);
-  a = (loaded === 'unavailable' ? null : type === 'billing' ? loaded?.billing : loaded?.shipping) ?? {};
+  a = saved ?? {};
 }
 if (problems.size > 0) Astro.response.status = 422;
+// The form follows the address's country (no script here): its state box shows once that country is saved or sent.
+const country = startCountry(allowed, a.country);
+const fields = addressFormFields(type, country);
+const stateProblem = problems.get('state');
 
 const notice = down
   ? { kind: 'error' as const, text: UNAVAILABLE_TEXT }
@@ -90,9 +100,25 @@ const notice = down
       })
     }
     <p class="form-row form-row-wide has-val">
-      <input class="input-text" id="country" value="Ísland" readonly />
-      <label for="country">Land</label>
+      <select class="input-text" id="country" name="country" autocomplete="country" aria-required="true">
+        {allowed.map((c) => <option value={c.code} selected={c.code === country.code}>{c.name}</option>)}
+      </select>
+      <label for="country">Land<abbr class="required" title="nauðsynlegt"> *</abbr></label>
     </p>
+    {country.state === 'required' && (
+      <p class:list={['form-row', 'form-row-wide', { 'has-val': country.states.length > 0, 'is-invalid': stateProblem }]}>
+        {country.states.length > 0 ? (
+          <select class="input-text" id="state" name="state" autocomplete="address-level1" aria-required="true" aria-invalid={stateProblem ? 'true' : undefined} aria-describedby={stateProblem ? 'state_error' : undefined}>
+            <option value="">Veldu…</option>
+            {country.states.map((s) => <option value={s.code} selected={s.code === a.state}>{s.name}</option>)}
+          </select>
+        ) : (
+          <input class="input-text" id="state" name="state" value={a.state ?? ''} placeholder=" " autocomplete="address-level1" aria-required="true" aria-invalid={stateProblem ? 'true' : undefined} aria-describedby={stateProblem ? 'state_error' : undefined} />
+        )}
+        <label for="state">{STATE_LABEL}<abbr class="required" title="nauðsynlegt"> *</abbr></label>
+        {stateProblem && <span class="field-error" id="state_error">{stateProblem}</span>}
+      </p>
+    )}
     <button class="btn-dark" type="submit">Vista heimilisfang</button>
   </form>
   )}

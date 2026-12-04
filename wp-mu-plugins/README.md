@@ -9,6 +9,13 @@ live at `app/public/wp-content/mu-plugins/` (outside this repo).
   Pósturinn parcel lockers / post offices for a postcode (via the plugin's
   `POSTIS_API`). The storefront's `/api/posturinn/droppoints` proxy + the cart/checkout
   parcel-locker selector require it. If WP runs without it, the locker list is empty.
+- **mos-shipping-abroad.php** — public read-only `GET /wp-json/mos/v1/countries`: the countries WooCommerce sells
+  to (`billing`) and ships to (`shipping`), each with its Icelandic name, whether a postcode and a state are
+  `required`, `optional` or `hidden` there, and its states. The storefront's checkout, cart calculator and account
+  address form build their country choice from it (lib/countries.ts, lib/addressRules.ts); without the plugin they
+  offer Iceland alone. It also keeps the VAT-included price for buyers abroad
+  (`woocommerce_adjust_non_base_location_prices` off). Shipping prices are not its business: WooCommerce zones and
+  the Pósturinn plugin set them. See DEPLOY.md, "Shipping abroad".
 - **headless-bridge.php** — payment/return glue: keeps WC's order-received return URL on
   live's `/gera-upp/order-received/<id>/` (the key is dropped from Straumur returns, which could otherwise
   name any order; the thank-you page reads it from its checkout cookie) and routes every Straumur
@@ -441,8 +448,8 @@ Other tests (all read-only; the `wp eval-file` ones run against the local site's
 Deploy: copy `mos-posturinn-droppoints.php`, `headless-bridge.php`, `mos-headless-api.php`,
 `mos-headless-mode.php`, `mos-account-api.php`, `mos-checkout-fields.php`, `mos-size-index.php`,
 `mos-catalog-clean.php`, `mos-nav.php`, `mos-menu.php`, `mos-settings.php`, `mos-instagram.php`, `mos-newsletter.php`, `mos-waitlist.php`, `mos-search.php`,
-`mos-staff-flag.php`, `mos-shell-poke.php` and `mos-shell-admin.php` to `wp-content/mu-plugins/` on the WP host (never the `-local` shim;
-the same eighteen files as DEPLOY.md's checklist, step 2). `mos-headless-api.php`, `mos-nav.php`, `mos-instagram.php` and `mos-shell-admin.php` changed in the owner-menu round,
+`mos-staff-flag.php`, `mos-shell-poke.php`, `mos-shell-admin.php` and `mos-shipping-abroad.php` to `wp-content/mu-plugins/` on the WP host (never the `-local` shim;
+the same nineteen files as DEPLOY.md's checklist, step 2). `mos-headless-api.php`, `mos-nav.php`, `mos-instagram.php` and `mos-shell-admin.php` changed in the owner-menu round,
 `mos-menu.php` is new, and `mos-stillingar.php` is now `mos-settings.php`: copy them again where a copy is installed, and
 **delete the old `mos-stillingar.php`** (otherwise there are two Stillingar pages). `mos-shell-admin.php` changed again in the photo round: deploy the storefront first,
 then copy it (DEPLOY.md, "Photos in a run"). Then run

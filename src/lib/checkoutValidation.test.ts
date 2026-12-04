@@ -73,4 +73,23 @@ describe('validateCheckout', () => {
     const order = [...validateCheckout({ ...complete, billing: { first_name: '', company: '', email: '' }, terms: false, rateChosen: false }).keys()];
     expect(order).toEqual(['billing_first_name', 'billing_email', 'shipping_method', 'terms']);
   });
+
+  it('a delivery country the shop does not ship to is reported at the country box of the address the order goes to', () => {
+    expect(problems({ ...complete, shipCountryAllowed: false })).toEqual({
+      billing_country: 'Við sendum ekki til þessa lands. Veldu „Senda á annað heimilisfang“.',
+    });
+    expect(problems({ ...complete, shipping: filled, shipCountryAllowed: false })).toEqual({ shipping_country: 'Við sendum ekki til þessa lands.' });
+    expect(validateCheckout({ ...complete, needsShipping: false, rateChosen: false, shipCountryAllowed: false }).size).toBe(0);
+    expect(validateCheckout({ ...complete, shipCountryAllowed: true }).size).toBe(0);
+  });
+
+  it('a filled-in postcode or state must fit its country: three digits in Iceland, a listed state where there is a list', () => {
+    const IS = { code: 'IS', name: 'Ísland', postcode: 'required' as const, state: 'hidden' as const, states: [] };
+    const US = { code: 'US', name: 'Bandaríkin', postcode: 'required' as const, state: 'required' as const, states: [{ code: 'NY', name: 'New York' }] };
+    expect(problems({ ...complete, billing: { ...filled, postcode: '1234' }, billingCountry: IS })).toEqual({ billing_postcode: 'Sláðu inn þriggja stafa póstnúmer.' });
+    expect(validateCheckout({ ...complete, billing: { ...filled, postcode: '220' }, billingCountry: IS }).size).toBe(0);
+    expect(validateCheckout({ ...complete, billing: { ...filled, postcode: '' }, billingCountry: IS }).size).toBe(0); // an empty one is the required rule's to report
+    expect(problems({ ...complete, shipping: { ...filled, postcode: '10001', state: 'XX' }, shippingCountry: US })).toEqual({ shipping_state: 'Veldu fylki / hérað af listanum.' });
+    expect(validateCheckout({ ...complete, shipping: { ...filled, postcode: '10001', state: 'NY' }, shippingCountry: US }).size).toBe(0);
+  });
 });
