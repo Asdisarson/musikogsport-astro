@@ -3,6 +3,7 @@ import Base from '../../layouts/Base.astro';
 import CheckoutForm from '../../components/CheckoutForm.tsx';
 import { currentUser } from '../../lib/auth';
 import { getCustomer } from '../../lib/account';
+import { loadCountries } from '../../lib/countries';
 
 export const prerender = false;
 Astro.response.headers.set('Cache-Control', 'no-store'); // checkout reflects the shopper's cart — never cache
@@ -13,7 +14,7 @@ const raw = Astro.url.searchParams.get('straumurStatus') ?? '';
 const status = ['failed', 'canceled', 'error'].includes(raw) ? raw : '';
 // Signed in at /min-sida/: start from the customer's saved billing address.
 const user = await currentUser(Astro.cookies);
-const initialBilling = user ? ((await getCustomer(user.id))?.billing ?? undefined) : undefined;
+const [initialBilling, countries] = await Promise.all([user ? getCustomer(user.id).then((c) => c?.billing ?? undefined) : undefined, loadCountries()]);
 
 const notice =
   status === 'canceled'
@@ -26,6 +27,6 @@ const notice =
 <Base title="Pöntunarferli" noindex distractionFree>
   <div class="checkout-wrap">
     {notice && <p class="checkout-notice" role="alert">{notice}</p>}
-    <CheckoutForm client:load status={status} initialBilling={initialBilling} signedIn={Boolean(user)} />
+    <CheckoutForm client:load status={status} initialBilling={initialBilling} signedIn={Boolean(user)} countries={countries} />
   </div>
 </Base>

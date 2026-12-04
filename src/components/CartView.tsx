@@ -5,6 +5,7 @@ import { formatISK, formatStoreMoney } from '../lib/format';
 import { decodeEntities } from '../lib/decode';
 import { cartSubtotal, cartViewState, lineHref, lineSubtotal, variationText } from '../lib/cartView';
 import type { ShippingBar } from '../lib/shippingBar';
+import { ICELAND, isDomestic, type Country } from '../lib/addressRules';
 import { CartLoadError, ExchangeSlipToggle, LineImage, QtyStepper, RemoveButton } from './CartParts';
 import CouponField, { CouponRows } from './CouponField';
 import ShippingBarView from './ShippingBarView';
@@ -13,7 +14,7 @@ import ShippingCalc from './ShippingCalc';
 // /karfa/ (nike-look, SPEC § Bag): the lines left (150px #f5f5f5 image, name and price, the variation in grey, a
 // quiet stepper pill and a trash button), "Samantekt" right (rows, the total, the discount code behind a
 // <details>, the free-shipping bar, "Ganga frá pöntun"). The "Karfa" h1 is server-rendered by routes/cart.astro.
-export default function CartView({ shippingBar = null }: { shippingBar?: ShippingBar | null }) {
+export default function CartView({ shippingBar = null, countries = [ICELAND] }: { shippingBar?: ShippingBar | null; /** Where the shop ships to. */ countries?: Country[] }) {
   const $cart = useStore(cart);
   const err = useStore(cartError);
 
@@ -93,7 +94,7 @@ export default function CartView({ shippingBar = null }: { shippingBar?: Shippin
                   </tr>
                   <tr className="cart-totals__shipping">
                     <td colSpan={2} headers="cart-shipping-label">
-                      <ShippingCalc />
+                      <ShippingCalc countries={countries} />
                     </td>
                   </tr>
                 </>
@@ -114,7 +115,8 @@ export default function CartView({ shippingBar = null }: { shippingBar?: Shippin
             </summary>
             <CouponField variant="cart" />
           </details>
-          {shippingBar && <ShippingBarView bar={shippingBar} subtotal={cartSubtotal($cart, shippingBar.includeTaxes)} />}
+          {/* the goal is a promise about delivery in Iceland */}
+          {shippingBar && isDomestic($cart.shipping_address?.country) && <ShippingBarView bar={shippingBar} subtotal={cartSubtotal($cart, shippingBar.includeTaxes)} />}
           <a className="btn-dark btn-block cart-totals__checkout" href="/gera-upp/">
             Ganga frá pöntun
           </a>

@@ -65,6 +65,36 @@ Run the built app with `node server.mjs` (graceful shutdown and headers on stati
   return URL for the user WordPress sees and the shopper comes back without the storefront's token. A
   signed-in customer's order is put on their account right after (`/api/checkout`).
 
+### Shipping abroad
+
+The storefront's country lists come from WooCommerce through `mos/v1/countries` (`mos-shipping-abroad.php`), cached
+for a minute. While WooCommerce allows only Iceland, the checkout, the cart's calculator and the account's address
+form offer Iceland alone, as before; if the mu-plugin is not installed, or WordPress can't be reached, the same.
+
+**Uploading the mu-plugin is the switch.** The Local copy of the shop (cloned from live) has "Selling location(s)"
+on "Sell to all countries" and "Shipping location(s)" on "Ship to all countries you sell to", so with that setting
+the forms offer every country (about 250) the moment the plugin is up. Set both lists first, then upload.
+To take orders from another country, the owner:
+
+1. Chooses the countries in WooCommerce → Settings → General: "Selling location(s)" (where a buyer may live) and
+   "Shipping location(s)" (where an order may be sent), as "specific countries". A country sold to but not shipped
+   to can be billed, and the checkout then asks for another delivery address.
+2. Gives it a shipping price: in the Pósturinn plugin's settings, switch on "Pakki til útlanda" (priced by weight
+   and country), or add a WooCommerce shipping zone with a rate. A country with no price shows "Engar
+   sendingarleiðir fundust fyrir þetta land." and cannot be ordered to.
+3. Checks the products: Pósturinn prices by weight (a product with none counts as 0 kg) and, for customs, reads a
+   tariff number and a description from the product's Shipping tab.
+4. Confirms with the card processor (Straumur, Valitor) that foreign cards are accepted.
+
+What stays the same abroad: prices in ISK, the same for every buyer (the owner's decision, 2026-12-04; tax
+calculation is off in WooCommerce, and should it be switched on, the mu-plugin stops WooCommerce from taking the VAT
+off for a foreign address), Icelandic text, no parcel lockers (the locker
+rate is only offered for Icelandic postcodes), and no free-shipping bar (its goal is a promise about Iceland).
+A postcode is checked for three digits only in Iceland; elsewhere WooCommerce's own rules for the country decide
+whether one is needed, and whether a state is. Not tested against the real Pósturinn prices: the plugin is not
+installed in Local. Its changelog says the locker's phone number is checked as an Icelandic mobile; if a foreign
+order is refused for its phone number, that check is where to look.
+
 ## WordPress host
 
 - The jwt-auth plugin's `POST /wp-json/jwt-auth/v1/token` is public. The storefront limits sign-in
@@ -684,9 +714,10 @@ On the WordPress host, in this order. Each step has its check; stop at the first
 2. **Upload** to `wp-content/mu-plugins/`: `mos-posturinn-droppoints.php`, `headless-bridge.php`,
    `mos-headless-api.php`, `mos-headless-mode.php`, `mos-account-api.php`, `mos-checkout-fields.php`,
    `mos-size-index.php`, `mos-catalog-clean.php`, `mos-nav.php`, `mos-menu.php`, `mos-settings.php`, `mos-instagram.php`,
-   `mos-newsletter.php`, `mos-waitlist.php`, `mos-search.php`, `mos-staff-flag.php`, `mos-shell-poke.php` and `mos-shell-admin.php`. **Never
+   `mos-newsletter.php`, `mos-waitlist.php`, `mos-search.php`, `mos-staff-flag.php`, `mos-shell-poke.php`, `mos-shell-admin.php` and
+   `mos-shipping-abroad.php`. **Never
    `headless-bridge-local.php`** (the local-dev shim rewrites redirects to localhost).
-   Check: `wp plugin list --status=must-use` shows exactly those eighteen, and `ls wp-content/mu-plugins` has no
+   Check: `wp plugin list --status=must-use` shows exactly those nineteen, and `ls wp-content/mu-plugins` has no
    `-local` file. **Renamed in the owner-menu round:** `mos-stillingar.php` is now `mos-settings.php`; delete the old
    `mos-stillingar.php` from `wp-content/mu-plugins/` when uploading the new one (both together give two Stillingar
    pages). Upload it in the same go as `mos-menu.php`, `mos-nav.php`, `mos-headless-api.php`, `mos-instagram.php` and
@@ -699,6 +730,10 @@ On the WordPress host, in this order. Each step has its check; stop at the first
    `mos-checkout-fields.php` changed in the exchange-slip round (1.3.0: "Skiptimiði" per product line in the cart and
    in checkout): copy it again. Either order is safe: until it is up, the storefront shows no tick (and the earlier
    whole-order checkbox is gone), so upload it in the same go as the storefront deploy.
+   `mos-shipping-abroad.php` is new in the shipping-abroad round. Deploy the storefront first: without the plugin it
+   offers Iceland alone. **Upload the plugin last, and only after the owner has set the selling and shipping
+   countries in WooCommerce**: it is what makes the forms offer every country WooCommerce allows (see "Shipping
+   abroad" under WooCommerce settings).
    `mos-shell-poke.php` and `mos-shell-admin.php` changed in the round before the photo round (a scheduled product
    going live pokes, and the Síðugeymsla page reports a clear that left files behind): copy them again where a copy is
    already installed. `mos-shell-admin.php` changed again in the photo round (per-run choices on "Keyra núna", the

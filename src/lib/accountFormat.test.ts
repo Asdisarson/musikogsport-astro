@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { withSavedCountry } from './addressRules';
 import { addressFromForm, addressLines, addressProblems, detailsFromForm, detailsProblems } from './accountFormat';
 
 describe('addressFromForm', () => {
@@ -12,16 +13,38 @@ describe('addressFromForm', () => {
     expect(addressFromForm(form({ first_name: ' Jón ', city: 'Reykjavík', role: 'administrator', country: 'US' }), 'billing')).toEqual({
       first_name: 'Jón',
       city: 'Reykjavík',
+      state: '',
       country: 'IS',
     });
   });
 
   it('drops email from a shipping address (WooCommerce shipping has none)', () => {
-    expect(addressFromForm(form({ email: 'a@b.is', postcode: '220' }), 'shipping')).toEqual({ postcode: '220', country: 'IS' });
+    expect(addressFromForm(form({ email: 'a@b.is', postcode: '220' }), 'shipping')).toEqual({ postcode: '220', state: '', country: 'IS' });
   });
 
   it('sends a field submitted empty as "" so clearing it in the form clears it in WooCommerce', () => {
-    expect(addressFromForm(form({ company: '   ', city: 'Reykjavík' }), 'billing')).toEqual({ company: '', city: 'Reykjavík', country: 'IS' });
+    expect(addressFromForm(form({ company: '   ', city: 'Reykjavík' }), 'billing')).toEqual({ company: '', city: 'Reykjavík', state: '', country: 'IS' });
+  });
+
+  it('keeps a country the shop allows, with its state only where the country asks for one', () => {
+    const DK = { code: 'DK', name: 'Danmörk', postcode: 'required' as const, state: 'hidden' as const, states: [] };
+    const US = { code: 'US', name: 'Bandaríkin', postcode: 'required' as const, state: 'required' as const, states: [{ code: 'NY', name: 'New York' }] };
+    const AE = { code: 'AE', name: 'Furstadæmin', postcode: 'hidden' as const, state: 'optional' as const, states: [] };
+    const IS = { code: 'IS', name: 'Ísland', postcode: 'required' as const, state: 'hidden' as const, states: [] };
+    const allowed = [IS, DK, US, AE];
+    expect(addressFromForm(form({ country: 'DK', state: 'X', postcode: '2100' }), 'shipping', allowed)).toEqual({ postcode: '2100', state: '', country: 'DK' });
+    expect(addressFromForm(form({ country: 'US', state: ' NY ' }), 'shipping', allowed)).toEqual({ state: 'NY', country: 'US' });
+    expect(addressFromForm(form({ country: 'AE', postcode: '123' }), 'shipping', allowed)).toEqual({ postcode: '', state: '', country: 'AE' });
+    expect(addressFromForm(form({ country: 'AE' }), 'shipping', allowed, 'ae')).toEqual({ postcode: '', country: 'AE' }); // already there: its optional state is left as saved
+    expect(addressFromForm(form({ country: 'SE' }), 'shipping', allowed).country).toBe('IS');
+    expect(addressProblems({ first_name: 'A', last_name: 'B', address_1: 'C', city: 'D', country: 'US', postcode: '1' }, 'shipping', US).get('state')).toBe('Fylki / hérað er nauðsynlegur reitur.');
+    expect(addressProblems({ first_name: 'A', last_name: 'B', address_1: 'C', city: 'D', country: 'AE' }, 'shipping', AE).size).toBe(0);
+    expect(addressProblems({ first_name: 'A', last_name: 'B', address_1: 'C', city: 'D', country: 'IS', postcode: '2200' }, 'shipping', IS).get('postcode')).toBe('Sláðu inn þriggja stafa póstnúmer.');
+    expect(addressLines({ address_1: 'Gade 1', postcode: '2100', city: 'København', country: 'DK' }, allowed)).toEqual(['Gade 1', '2100 København', 'Danmörk']);
+    expect(addressLines({ address_1: '5th Ave', postcode: '10001', city: 'New York', state: 'NY', country: 'US' })).toEqual(['5th Ave', '10001 New York', 'NY, Bandaríkin']);
+    // a saved country the lists no longer hold stays, with its state untouched
+    expect(addressFromForm(form({ country: 'DE', city: 'Berlin' }), 'shipping', withSavedCountry([IS], 'DE'), 'DE')).toEqual({ city: 'Berlin', country: 'DE' });
+    expect(addressLines({ address_1: 'Gata 1', postcode: '101', city: 'Reykjavík', country: 'IS' }, allowed)).toEqual(['Gata 1', '101 Reykjavík']);
   });
 
   it('caps very long values', () => {

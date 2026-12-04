@@ -15,7 +15,7 @@ import { ATTEMPT_ID, newAttemptId } from './attemptId';
 
 const addr = (over: Partial<FormAddress> = {}): FormAddress => ({
   first_name: ' Jón ', last_name: 'Jónsson', company: '', address_1: 'Laugavegur 1', address_2: '', postcode: '101',
-  city: 'Reykjavík', phone: ' 6123456 ', email: ' jon@example.is ', ...over,
+  city: 'Reykjavík', phone: ' 6123456 ', email: ' jon@example.is ', country: 'IS', state: '', ...over,
 });
 const base = {
   billing: addr(), ship: addr({ address_1: 'Skipholt 2' }), notes: '  takk  ', paymentMethod: 'bacs', needsPayment: true,
@@ -31,6 +31,13 @@ describe('newAttemptId', () => {
 });
 
 describe('checkoutBody', () => {
+  it('sends the chosen country and state of each address; a missing country is Iceland', () => {
+    const b = checkoutBody({ ...base, billing: addr({ country: ' dk ' }), ship: addr({ country: 'US', state: ' NY ', postcode: '10001' }) });
+    expect(b.billing_address).toMatchObject({ country: 'DK', state: '' });
+    expect(b.shipping_address).toMatchObject({ country: 'US', state: 'NY', postcode: '10001' });
+    expect(checkoutBody({ ...base, billing: addr({ country: '' }) }).billing_address.country).toBe('IS');
+  });
+
   it('sends the form fields, trimmed, with the attempt id in extensions.mos', () => {
     const b = checkoutBody(base);
     expect(b.billing_address).toMatchObject({ first_name: 'Jón', email: 'jon@example.is', phone: '6123456', country: 'IS', state: '' });

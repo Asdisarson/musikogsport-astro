@@ -1,19 +1,32 @@
 // Address and account-details helpers for /min-sida/ (client-safe, no WooCommerce access).
 import { passwordProblem } from './validate';
+import { ICELAND, isDomestic, countryName, postcodeProblem, startCountry, stateProblem, type Country } from './addressRules';
 
-export const ADDRESS_FIELDS = ['first_name', 'last_name', 'company', 'address_1', 'address_2', 'postcode', 'city', 'country', 'phone', 'email'] as const;
+export const ADDRESS_FIELDS = ['first_name', 'last_name', 'company', 'address_1', 'address_2', 'postcode', 'city', 'state', 'country', 'phone', 'email'] as const;
 export type AddressField = (typeof ADDRESS_FIELDS)[number];
-export type Address = Partial<Record<AddressField | 'state', string>>;
+export type Address = Partial<Record<AddressField, string>>;
 
-/** Pick only the known address fields from a submitted form, trimmed and capped; the store ships in Iceland. */
-export function addressFromForm(form: FormData, type: 'billing' | 'shipping'): Address {
+/** Pick only the known address fields from a submitted form, trimmed and capped. The country is one of `allowed`
+ *  (where the shop sells or ships to, plus the address's own saved country), whatever the form says; the state is
+ *  kept for a country that asks for one, and sent empty for one that has none so an old one is cleared. */
+export function addressFromForm(form: FormData, type: 'billing' | 'shipping', allowed: readonly Country[] = [ICELAND], savedCountry?: string): Address {
   const out: Address = {};
-  for (const f of ADDRESS_FIELDS) {
-    if (f === 'country' || (type === 'shipping' && f === 'email')) continue;
+  const text = (f: AddressField) => {
     const v = form.get(f);
-    if (typeof v === 'string') out[f] = v.trim().slice(0, 200);
+    return typeof v === 'string' ? v.trim().slice(0, 200) : undefined;
+  };
+  for (const f of ADDRESS_FIELDS) {
+    if (f === 'country' || f === 'state' || (type === 'shipping' && f === 'email')) continue;
+    const v = text(f);
+    if (v !== undefined) out[f] = v;
   }
-  out.country = 'IS';
+  const country = startCountry(allowed, text('country'));
+  // An optional state has no box in the form: the saved one stays while the address stays in `savedCountry`, and is
+  // cleared when the address moves to this country from another (New York is no part of a British address).
+  if (country.state === 'required') out.state = text('state') ?? '';
+  else if (country.state === 'hidden' || country.code !== (savedCountry ?? '').toUpperCase()) out.state = '';
+  if (country.postcode === 'hidden') out.postcode = '';
+  out.country = country.code;
   return out;
 }
 
@@ -28,15 +41,16 @@ export interface AddressFormField {
 
 /** The address form's fields, in order. Widths match the checkout (live's Checkout Field Editor config) except
  *  billing company: wide here, paired with Kennitala on the checkout. There is no Kennitala field here, and Land
- *  comes last (the form adds it, read-only). A delivery address has no phone or e-mail. */
-export function addressFormFields(type: 'billing' | 'shipping'): AddressFormField[] {
-  return [
+ *  comes last (the form adds it, with the state for a country that asks for one). A delivery address has no phone
+ *  or e-mail. The postcode follows the country: not asked for where there are none. */
+export function addressFormFields(type: 'billing' | 'shipping', country: Country = ICELAND): AddressFormField[] {
+  const fields: AddressFormField[] = [
     { name: 'first_name', label: 'Eiginnafn', width: 'first', required: true, autocomplete: 'given-name' },
     { name: 'last_name', label: 'Eftirnafn', width: 'last', required: true, autocomplete: 'family-name' },
     { name: 'company', label: 'Nafn fyrirtækis', width: 'wide', autocomplete: 'organization' },
     { name: 'address_1', label: 'Heimilisfang', width: 'wide', required: true, autocomplete: 'address-line1' },
     { name: 'address_2', label: 'Íbúð, hæð o.fl.', width: 'wide', autocomplete: 'address-line2' },
-    { name: 'postcode', label: 'Póstnúmer', width: 'first', required: true, autocomplete: 'postal-code' },
+    { name: 'postcode', label: 'Póstnúmer', width: 'first', required: country.postcode === 'required', autocomplete: 'postal-code' },
     { name: 'city', label: 'Borg / Bær', width: 'last', required: true, autocomplete: 'address-level2' },
     ...(type === 'billing'
       ? ([
@@ -45,27 +59,36 @@ export function addressFormFields(type: 'billing' | 'shipping'): AddressFormFiel
         ] as const)
       : []),
   ];
+  return country.postcode === 'hidden' ? fields.filter((f) => f.name !== 'postcode') : fields;
 }
 
 /** What a submitted address still lacks: field name → the message shown under that field, in the form's order. */
-export function addressProblems(address: Address, type: 'billing' | 'shipping'): Map<AddressField, string> {
+export function addressProblems(address: Address, type: 'billing' | 'shipping', country: Country = ICELAND): Map<AddressField, string> {
   const problems = new Map<AddressField, string>();
-  for (const f of addressFormFields(type)) {
+  for (const f of addressFormFields(type, country)) {
     if (f.required && !(address[f.name] ?? '').trim()) problems.set(f.name, `${f.label} er nauðsynlegur reitur.`);
   }
   const email = (address.email ?? '').trim();
   if (type === 'billing' && email && !/^\S+@\S+\.\S+$/.test(email)) problems.set('email', 'Ógilt netfang.');
+  // A filled-in postcode must fit the country, as on the checkout (an empty required one is reported above).
+  const postcode = (address.postcode ?? '').trim() ? postcodeProblem(country, address.postcode ?? '') : null;
+  if (postcode) problems.set('postcode', postcode);
+  const state = stateProblem(country, address.state ?? '');
+  if (state) problems.set('state', state);
   return problems;
 }
 
-/** Address lines for display (WooCommerce's formatted address, Icelandic order). */
-export function addressLines(a: Address): string[] {
+/** Address lines for display (WooCommerce's formatted address, Icelandic order). A foreign address ends with its
+ *  state and country: the name from `countries` when known, else the code. */
+export function addressLines(a: Address, countries: readonly Country[] = []): string[] {
+  const abroad = isDomestic(a.country) ? '' : [a.state, countryName(countries, a.country)].filter(Boolean).join(', ');
   return [
     [a.first_name, a.last_name].filter(Boolean).join(' '),
     a.company,
     a.address_1,
     a.address_2,
     [a.postcode, a.city].filter(Boolean).join(' '),
+    abroad,
   ].filter((l): l is string => Boolean(l && l.trim()));
 }
 

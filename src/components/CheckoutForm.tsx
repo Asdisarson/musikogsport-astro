@@ -10,6 +10,7 @@ import { CHECKING_MESSAGE, addressFor, checkoutBody, pollCheckoutStatus, submitC
 import { newAttemptId } from '../lib/attemptId';
 import { storedOrigin } from '../lib/origin';
 import { validateCheckout, type CheckoutProblems } from '../lib/checkoutValidation';
+import { HOME_COUNTRY, ICELAND_ONLY, STATE_LABEL, countryIn, fitToCountry, hasDestination, isDomestic, quoteSignature, readyToQuote, startCountry, type Countries, type Country } from '../lib/addressRules';
 import { CHECKOUT_CLIENT_TIMEOUT_MS } from '../lib/timeouts';
 import { onPageRestored } from '../lib/pageLifecycle';
 import { CartLoadError, ExchangeSlipToggle, LineImage } from './CartParts';
@@ -35,7 +36,7 @@ interface FieldDef {
   inputMode?: 'numeric' | 'tel' | 'email';
 }
 
-const EMPTY: Address = { first_name: '', last_name: '', company: '', address_1: '', address_2: '', postcode: '', city: '', phone: '', email: '' };
+const EMPTY: Address = { first_name: '', last_name: '', company: '', address_1: '', address_2: '', postcode: '', city: '', phone: '', email: '', country: HOME_COUNTRY, state: '' };
 
 // Live's field order (WooCommerce Checkout Field Editor config); widths pair related fields.
 const BILLING_BEFORE_COUNTRY: FieldDef[] = [
@@ -109,16 +110,103 @@ function FloatField({
   );
 }
 
-function CountryField({ id, width }: { id: string; width: Width }) {
+/** The address fields as this country wants them: no postcode box where there are no postcodes, a required one
+ *  only where the country requires it, and the numeric keypad only for Iceland's three digits. */
+function fieldsFor(defs: FieldDef[], country: Country): FieldDef[] {
+  return defs.flatMap((def): FieldDef[] => {
+    if (def.key !== 'postcode') return [def];
+    if (country.postcode === 'hidden') return [];
+    return [{ ...def, required: country.postcode === 'required', inputMode: isDomestic(country.code) ? 'numeric' : undefined }];
+  });
+}
+const STATE_RULE = { key: 'state', label: STATE_LABEL, required: true };
+
+function SelectField({
+  id,
+  label,
+  width,
+  value,
+  options,
+  placeholder,
+  autoComplete,
+  error,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  width: Width;
+  value: string;
+  options: { code: string; name: string }[];
+  /** The empty first choice, for a list with nothing chosen yet. */
+  placeholder?: string;
+  autoComplete?: string;
+  error: string | undefined;
+  onChange: (v: string) => void;
+}) {
   return (
-    <p className={`form-row form-row-${width} has-val`} id={`${id}_field`}>
-      <select id={id} className="input-text" value="IS" onChange={() => {}} aria-required="true">
-        <option value="IS">Ísland</option>
+    <p className={`form-row form-row-${width} has-val${error ? ' is-invalid' : ''}`} id={`${id}_field`}>
+      <select
+        id={id}
+        className="input-text"
+        value={value}
+        autoComplete={autoComplete}
+        aria-required="true"
+        aria-invalid={error ? 'true' : undefined}
+        aria-describedby={error ? `${id}_error` : undefined}
+        onChange={(e) => onChange(e.target.value)}
+      >
+        {placeholder !== undefined && <option value="">{placeholder}</option>}
+        {options.map((o) => (
+          <option key={o.code} value={o.code}>{o.name}</option>
+        ))}
       </select>
       <label htmlFor={id}>
-        Land<abbr className="required" title="nauðsynlegt">*</abbr>
+        {label}<abbr className="required" title="nauðsynlegt"> *</abbr>
       </label>
+      {error && <FieldError id={`${id}_error`} message={error} />}
     </p>
+  );
+}
+
+/** "Land" and, for a country that asks for one, its state: a list where WooCommerce has one, else typed. Picking
+ *  another country forgets the state and the postcode: neither means anything there. */
+function CountryFields({
+  prefix,
+  countries,
+  country,
+  address,
+  problems,
+  set,
+}: {
+  prefix: 'billing' | 'shipping';
+  countries: Country[];
+  country: Country;
+  address: Address;
+  problems: CheckoutProblems;
+  set: (fn: (a: Address) => Address) => void;
+}) {
+  const auto = prefix === 'shipping' ? 'shipping ' : '';
+  const stateId = `${prefix}_state`;
+  const setState = (v: string) => set((prev) => ({ ...prev, state: v }));
+  return (
+    <>
+      <SelectField
+        id={`${prefix}_country`}
+        label="Land"
+        width="wide"
+        value={country.code}
+        options={countries}
+        autoComplete={`${auto}country`}
+        error={problems.get(`${prefix}_country`)}
+        onChange={(code) => set((prev) => ({ ...prev, country: code, state: '', postcode: '' }))}
+      />
+      {country.state === 'required' &&
+        (country.states.length > 0 ? (
+          <SelectField id={stateId} label={STATE_LABEL} width="wide" value={address.state} options={country.states} placeholder="Veldu…" autoComplete={`${auto}address-level1`} error={problems.get(stateId)} onChange={setState} />
+        ) : (
+          <FloatField id={stateId} def={{ label: STATE_LABEL, width: 'wide', required: true, autoComplete: `${auto}address-level1` }} value={address.state} error={problems.get(stateId)} onChange={setState} />
+        ))}
+    </>
   );
 }
 
@@ -130,7 +218,18 @@ const CardLogos = () => (
   </span>
 );
 
-export default function CheckoutForm({ status = '', initialBilling, signedIn = false }: { status?: string; initialBilling?: Partial<Record<keyof Address, string>>; signedIn?: boolean }) {
+export default function CheckoutForm({
+  status = '',
+  initialBilling,
+  signedIn = false,
+  countries = ICELAND_ONLY,
+}: {
+  status?: string;
+  initialBilling?: Partial<Record<keyof Address, string>>;
+  signedIn?: boolean;
+  /** Where the shop sells and ships to (lib/countries); Iceland alone unless WooCommerce allows more. */
+  countries?: Countries;
+}) {
   const $cart = useStore(cart);
   const loading = useStore(cartLoading);
   const $droppoint = useStore(droppoint);
@@ -139,9 +238,11 @@ export default function CheckoutForm({ status = '', initialBilling, signedIn = f
   const [billing, setBilling] = useState<Address>(() => {
     const start = { ...EMPTY };
     for (const k of Object.keys(EMPTY) as (keyof Address)[]) if (typeof initialBilling?.[k] === 'string') start[k] = initialBilling[k]!;
-    return start;
+    // A saved country the shop no longer sells to starts on the default instead, without its state.
+    const country = startCountry(countries.billing, start.country).code;
+    return country === start.country ? start : { ...start, country, state: '' };
   });
-  const [shipping, setShipping] = useState<Address>(EMPTY);
+  const [shipping, setShipping] = useState<Address>(() => ({ ...EMPTY, country: startCountry(countries.shipping).code }));
   const [shipDiff, setShipDiff] = useState(false);
   const [nationalId, setNationalId] = useState('');
   const [createAccount, setCreateAccount] = useState(false);
@@ -190,7 +291,15 @@ export default function CheckoutForm({ status = '', initialBilling, signedIn = f
   const needsPostbox = rateNeedsPostbox(selectedRate?.rate_id);
   // A locker chosen for this postcode and confirmed in Pósturinn's current list (CO-03).
   const postboxChosen = needsPostbox && postboxReady($droppoint, $verifiedDroppoint, cartPostcode);
-  const ship = shipDiff ? shipping : billing;
+  const billingCountry = startCountry(countries.billing, billing.country);
+  const shippingCountry = startCountry(countries.shipping, shipping.country);
+  // Where the order goes. Null: the billing country is one the shop sells to but does not ship to.
+  const shipCountry = shipDiff ? shippingCountry : countryIn(countries.shipping, billing.country);
+  // What is sent: without a postcode or state the country does not take (a saved one, say), which no field shows.
+  const sentBilling = fitToCountry(billingCountry, billing);
+  const ship = shipDiff ? fitToCountry(shippingCountry, shipping) : sentBilling;
+  const billingFields = [...BILLING_BEFORE_COUNTRY, ...fieldsFor(BILLING_AFTER_COUNTRY, billingCountry)];
+  const shippingFields = fieldsFor(SHIPPING_FIELDS, shippingCountry);
 
   const available = $cart?.payment_methods ?? [];
   const methods = orderPaymentMethods(available);
@@ -205,8 +314,8 @@ export default function CheckoutForm({ status = '', initialBilling, signedIn = f
 
   // Re-quote shipping once the delivery address is complete (debounced, only when it changed).
   useEffect(() => {
-    if (!needsShipping || !/^\d{3}$/.test(ship.postcode.trim()) || !ship.address_1.trim() || !ship.city.trim()) return;
-    const signature = JSON.stringify([ship.address_1, ship.postcode, ship.city].map((s) => s.trim()));
+    if (!needsShipping || !shipCountry || !readyToQuote(shipCountry, ship)) return;
+    const signature = quoteSignature(ship);
     if (signature === lastQuote.current) return;
     const t = setTimeout(() => {
       quoteTimer.current = null;
@@ -220,16 +329,19 @@ export default function CheckoutForm({ status = '', initialBilling, signedIn = f
       clearTimeout(t);
       if (quoteTimer.current === t) quoteTimer.current = null;
     };
-  }, [needsShipping, ship.address_1, ship.postcode, ship.city]);
+  }, [needsShipping, ship.address_1, ship.postcode, ship.city, ship.country, ship.state, shipCountry?.code]);
 
   function validate(): CheckoutProblems {
     return validateCheckout({
       billing: { ...billing },
-      billingFields: [...BILLING_BEFORE_COUNTRY, ...BILLING_AFTER_COUNTRY],
+      billingFields: [...billingFields, ...(billingCountry.state === 'required' ? [STATE_RULE] : [])],
       shipping: shipDiff ? { ...shipping } : null,
-      shippingFields: SHIPPING_FIELDS,
+      shippingFields: [...shippingFields, ...(shippingCountry.state === 'required' ? [STATE_RULE] : [])],
       nationalId,
       needsShipping,
+      shipCountryAllowed: shipCountry !== null,
+      billingCountry,
+      shippingCountry,
       rateChosen: selectedRate !== null,
       needsPostbox,
       postboxChosen,
@@ -246,7 +358,7 @@ export default function CheckoutForm({ status = '', initialBilling, signedIn = f
     if (quoteTimer.current !== null) {
       clearTimeout(quoteTimer.current);
       quoteTimer.current = null;
-      lastQuote.current = JSON.stringify([ship.address_1, ship.postcode, ship.city].map((s) => s.trim()));
+      lastQuote.current = quoteSignature(ship);
       const ok = await setCustomer({ shipping_address: addressFor(ship, billing.phone) }).then(() => true, () => false);
       setErrors(ok ? ['Sendingarkostnaður var uppfærður. Athugaðu pöntunina og smelltu aftur á „Panta“.'] : []);
       formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -262,7 +374,7 @@ export default function CheckoutForm({ status = '', initialBilling, signedIn = f
     setPlacing(true);
     const attempt = newAttemptId();
     const body = checkoutBody({
-      billing, ship, notes, paymentMethod, needsPayment, nationalId, attempt,
+      billing: sentBilling, ship, notes, paymentMethod, needsPayment, nationalId, attempt,
       createAccount: !signedIn && createAccount,
       postbox: needsPostbox && $droppoint ? $droppoint.id : null,
       origin: storedOrigin(),
@@ -367,8 +479,8 @@ export default function CheckoutForm({ status = '', initialBilling, signedIn = f
             onChange={setNationalId}
           />
           {billingField({ key: 'company', label: 'Nafn fyrirtækis', width: 'last', autoComplete: 'organization' })}
-          <CountryField id="billing_country" width="wide" />
-          {BILLING_AFTER_COUNTRY.map(billingField)}
+          <CountryFields prefix="billing" countries={countries.billing} country={billingCountry} address={billing} problems={problems} set={setBilling} />
+          {billingFields.slice(BILLING_BEFORE_COUNTRY.length).map(billingField)}
         </div>
 
         <div className="checkout-ship">
@@ -379,9 +491,9 @@ export default function CheckoutForm({ status = '', initialBilling, signedIn = f
           </label>
           {shipDiff && (
             <div className="checkout-fields">
-              {SHIPPING_FIELDS.slice(0, 3).map(field('shipping', shipping, setShipping))}
-              <CountryField id="shipping_country" width="wide" />
-              {SHIPPING_FIELDS.slice(3).map(field('shipping', shipping, setShipping))}
+              {shippingFields.slice(0, 3).map(field('shipping', shipping, setShipping))}
+              <CountryFields prefix="shipping" countries={countries.shipping} country={shippingCountry} address={shipping} problems={problems} set={setShipping} />
+              {shippingFields.slice(3).map(field('shipping', shipping, setShipping))}
             </div>
           )}
         </div>
@@ -440,7 +552,7 @@ export default function CheckoutForm({ status = '', initialBilling, signedIn = f
                 </tr>
                 <tr className="review-table__shipping">
                   <td colSpan={2} headers="review-shipping-label">
-                    {rates.length > 0 && cartPostcode ? (
+                    {rates.length > 0 && hasDestination($cart.shipping_address ?? {}) ? (
                       <ul className="ship-methods">
                         {rates.map((r) => (
                           <li key={r.rate_id}>

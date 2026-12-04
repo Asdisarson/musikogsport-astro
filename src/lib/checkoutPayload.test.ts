@@ -25,7 +25,7 @@ describe('checkoutPayload (LM-03)', () => {
   });
 
   it('forwards the real form body (checkoutFlow.checkoutBody) as it is, plus the whole-order slip as "not asked"', () => {
-    const f = { first_name: 'A', last_name: 'B', company: 'C', address_1: 'D 1', address_2: '', postcode: '101', city: 'R', phone: '6123456', email: 'a@b.is' };
+    const f = { first_name: 'A', last_name: 'B', company: 'C', address_1: 'D 1', address_2: '', postcode: '101', city: 'R', phone: '6123456', email: 'a@b.is', country: 'IS', state: '' };
     const body = checkoutBody({
       billing: f, ship: f, notes: 'n', paymentMethod: 'straumur', needsPayment: true, nationalId: '',
       postbox: 'DPO1', attempt: 'b'.repeat(32),

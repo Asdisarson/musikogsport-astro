@@ -52,6 +52,13 @@ test login is in `app-astro/.env` (`LOCAL_WP_ADMIN_*`). mu-plugin changes are ob
 - Cart `/karfa/` → checkout `/gera-upp/` (Pósturinn rates + locker picker) → **bacs** order →
   `/gera-upp/order-received/<id>/`. **Never place a Straumur order: its key is LIVE.** Afterwards cancel,
   then delete the test order (never set it Completed) and check the product's stock came back.
+- Shipping abroad (needs `mos-shipping-abroad.php` in Local's mu-plugins): with WooCommerce on Iceland only, the
+  country box has one choice; Local's copy sells to all countries, so it has about 250. To test a foreign order,
+  in Local only, add a flat-rate zone for a country (the "MOS test abroad" zone: DK, US, AE at 3.000 kr.), and
+  switch bacs on for the order and off again (Pósturinn is not installed in Local and must stay that way). Then: country choice in checkout, cart
+  calculator and `/min-sida/edit-address/…`; a foreign postcode is accepted; USA asks for a state; no locker picker
+  and no free-shipping bar; the total is the Icelandic total plus shipping (VAT stays). Order with **bacs** only,
+  then clean up as above and put the WooCommerce options back.
 - Account `/min-sida/` (login box, no register form), lost password (mail in Mailpit), orders and
   view-order (another customer's order is a 404). Use a disposable local test customer and delete it.
 - Legacy 301s: `/vara/<slug>`, `/verslun/<category>`, `/utskra`, `/leita?q=`. Slash 301:
