@@ -155,7 +155,7 @@ previous version serving).
 
 Why these choices:
 
-- **Buildpack, not a Dockerfile.** The buildpack picks Node from `engines` (`22.x`, also in `.nvmrc`), runs
+- **Buildpack, not a Dockerfile.** The buildpack picks Node from `engines` (`26.x`, also in `.nvmrc`), runs
   `npm ci`, and sharp's linux-x64 binaries (`@img/sharp-linux-x64`, `@img/sharp-libvips-linux-x64`) come from
   the lockfile's optional dependencies. Bindable variables such as `${APP_DOMAIN}` reach the build only with a
   buildpack (with a Dockerfile they are runtime only), and `allowedDomains` is fixed at build time.
@@ -288,8 +288,7 @@ rebuild).
 ### Not done
 
 - Nothing has been created on DigitalOcean; no deploy, no DNS change, no WordPress change.
-- Open owner decisions (ticket 02): enforcing the CSP, turning HSTS on, rate limits on the rest of the payment-flow routes (checkout itself is done),
-  the Node 24 move.
+- Open owner decisions (ticket 02): enforcing the CSP, turning HSTS on, rate limits on the rest of the payment-flow routes (checkout itself is done).
 - Open owner decisions from the review: the 30 s cache of the in-stock option count; a photo original too big to sample,
   kept as a decided null for 24 hours; whether `POST /api/content-refresh` needs a key or a cap (today it has neither,
   only the two-second window).
@@ -300,7 +299,7 @@ The storefront on the same server as WordPress, under Plesk's Node.js extension 
 `new.musikogsport.is` until cutover.
 
 - **Files:** Plesk's Git extension pulls this repository into the subdomain's folder (the application root).
-- **Node.js:** version 22 (Astro needs 22.23.4 or newer; installed under Plesk → Node.js → Node versions). Application Startup File `app.cjs`: Passenger loads it
+- **Node.js:** version 26 (the version in `engines` and `.nvmrc`; installed under Plesk → Node.js → Node versions). Application Startup File `app.cjs`: Passenger loads it
   with `require()`, and it imports `server.mjs`. Passenger takes over the port, so `HOST` and `PORT` are not set.
 - **Build:** "NPM install", then "Run script" `build:plesk`. That script carries the build-time values
   (`WP_INTERNAL_URL`, `MOS_MEDIA_BASE_URL`, `MOS_EXTRA_ALLOWED_HOSTS`, `MOS_CLIENT_IP_HEADER`) and skips
@@ -863,10 +862,11 @@ On the WordPress host, in this order. Each step has its check; stop at the first
 9. **Straumur settings** as in [Straumur at cutover](#straumur-at-cutover). Check (read only): WooCommerce → Settings
    → Payments → Straumur shows test mode off and the webhook URL on the WordPress host.
 
-### Node 24 (plan only, not done)
+### Node 26
 
-Node 22 reaches end of life in April 2027. The move to Node 24 LTS: set `engines.node` to `24.x` and `.nvmrc` to
-`24`, run the gates (`npx vitest run`, `npx astro check`, `npm run build`, the route and link checks) on Node 24 —
-note the local gates currently run on Node 26, not the 22 that App Platform uses — then deploy to App Platform
-(the buildpack follows `engines`). Check sharp's prebuilt binaries and `@astrojs/node` support for 24 first
-(`npm view sharp engines`, `npm view @astrojs/node engines`).
+The storefront runs on Node 26 since December 2026 (`engines.node` is `26.x`, `.nvmrc` is `26`). Node 22, the
+version before, reaches end of life in April 2027. The gates (`npx vitest run`, `npx astro check`, `npm run build`)
+run on Node 26 locally, and the Plesk build (`build:plesk`) was run on 26.15.0. A server still on Node 22 keeps
+building: without an `.npmrc` that sets `engine-strict`, npm only prints an `EBADENGINE` warning. For the next
+major version, change both files, run the gates on it, and check sharp's prebuilt binaries and `@astrojs/node`
+first (`npm view sharp engines`, `npm view @astrojs/node engines`).
