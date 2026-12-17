@@ -66,6 +66,18 @@ export function swatchLook<S extends string>(state: S, waiting: boolean): S | 'w
   return state === 'pending' && waiting ? 'waiting' : state;
 }
 
+/** The first attribute (display order of `attrs`) with an option that shows as sold out right now (optionState), or
+ *  null when none does or stock is not known yet. A sold-out option is picked to join its waitlist, so the product
+ *  page says so under the options while there is one. */
+export function soldOutAttribute(
+  attrs: { name: string; options: string[] }[],
+  variations: VariationLike[],
+  selected: Record<string, string>,
+  attrNames: string[],
+): string | null {
+  return attrs.find((a) => a.options.some((opt) => optionState(variations, a.name, opt, selected, attrNames) === 'outofstock'))?.name ?? null;
+}
+
 /** A variable product with no variation resolved: is nothing of it buyable? True only when the product's own stock is known
  *  and sold out, or every variation's stock is known and sold out (and there is at least one). Unknown stock (pending, or
  *  failed, so undefined or null) never counts: a variation the answer does not name, or a product not in it, stays
