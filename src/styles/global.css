@@ -1007,14 +1007,13 @@
     .pdp-swatch[data-state='waiting'], .pdp-atc[data-waiting], .pdp-qty[data-waiting] {
       background-image: linear-gradient(105deg, transparent 30%, rgb(255 255 255 / 0.65) 50%, transparent 70%);
       background-size: 250% 100%; background-repeat: no-repeat;
-      animation: pdp-sweep 2.2s cubic-bezier(0.4, 0, 0.2, 1) infinite; animation-delay: calc(var(--pdp-i, 0) * 120ms);
+      animation: pdp-sweep 2.2s cubic-bezier(0.4, 0, 0.2, 1) infinite; animation-delay: calc(min(var(--pdp-i, 0), 12) * 120ms);
     }
     .pdp-dots i { animation: pdp-fade 1.4s ease-in-out infinite; }
     .pdp-dots i:nth-child(2) { animation-delay: 0.2s; }
     .pdp-dots i:nth-child(3) { animation-delay: 0.4s; }
-    /* the answer arrives: the options light up one after the other (colour only; hover and focus stay instant) */
-    .pdp-swatch { transition-delay: 0s, calc(var(--pdp-i, 0) * 45ms), calc(var(--pdp-i, 0) * 45ms); }
-    .pdp-swatches li:nth-child(2) .pdp-swatch { --pdp-i: 1; } .pdp-swatches li:nth-child(3) .pdp-swatch { --pdp-i: 2; } .pdp-swatches li:nth-child(4) .pdp-swatch { --pdp-i: 3; } .pdp-swatches li:nth-child(5) .pdp-swatch { --pdp-i: 4; } .pdp-swatches li:nth-child(6) .pdp-swatch { --pdp-i: 5; } .pdp-swatches li:nth-child(7) .pdp-swatch { --pdp-i: 6; } .pdp-swatches li:nth-child(8) .pdp-swatch { --pdp-i: 7; } .pdp-swatches li:nth-child(9) .pdp-swatch { --pdp-i: 8; } .pdp-swatches li:nth-child(10) .pdp-swatch { --pdp-i: 9; } .pdp-swatches li:nth-child(11) .pdp-swatch { --pdp-i: 10; } .pdp-swatches li:nth-child(12) .pdp-swatch { --pdp-i: 11; }
+    /* the answer arrives: the options light up one after the other, by --pdp-i (each option's place, set by the island); colour only, hover and focus stay instant */
+    .pdp-swatch { transition-delay: 0s, calc(min(var(--pdp-i, 0), 12) * 45ms), calc(min(var(--pdp-i, 0), 12) * 45ms); }
   }
   @keyframes pdp-sweep { from { background-position: 150% 0; } to { background-position: -150% 0; } }
   @keyframes pdp-fade { 0%, 70%, 100% { opacity: 0.25; } 35% { opacity: 1; } }

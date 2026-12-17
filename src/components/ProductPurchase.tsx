@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { useStore } from '@nanostores/react';
 import { addToCart, cart, ensureLoaded, openCart } from '../lib/cartStore';
 import { cappedIds, inCartAmong, inCartQty, remainingFor } from '../lib/cartQty';
@@ -280,6 +280,8 @@ export default function ProductPurchase({
   const pick = isVariable && !variationsFailed ? choiceHint(attrNames, selected, { attrs: variationAttrs, variations: liveVars }) : null;
   const hint = pick && sellsNothing ? `${pick} til að skrá þig á biðlista` : pick;
   const hintId = `pdp-hint-${productId}`;
+  // The grey look of the quantity box and the pills until the first stock answer (CSS: [data-waiting]).
+  const waitAttr = waiting && pending ? '' : undefined;
   // Phones: a bottom bar with "Setja í körfu" once every option is picked and that variation is in stock (never on a
   // simple product), sliding in while the form's own button is out of sight
   // Never beside the waitlist form: while a refetch is pending the stock is unknown again, yet the choice is sold out.
@@ -348,10 +350,10 @@ export default function ProductPurchase({
                   {a.name === sizeGuideFor && sizeGuide}
                 </div>
                 <ul className={`pdp-swatches${images ? ' pdp-swatches--images' : ''}`} role="radiogroup" aria-labelledby={`pdp-var-${ai}`} onKeyDown={moveFocus}>
-                  {a.options.map((opt) => {
+                  {a.options.map((opt, oi) => {
                     const state = optionState(liveVars, a.name, opt, selected, attrNames);
                     return (
-                      <li key={opt}>
+                      <li key={opt} style={{ '--pdp-i': oi } as CSSProperties}>
                         <button
                           type="button"
                           className={`pdp-swatch${images ? ' pdp-swatch--image' : ''}`}
@@ -399,7 +401,7 @@ export default function ProductPurchase({
 
       <div className="pdp-cart" ref={cartRef}>
         {waitFor !== null && <WaitlistForm key={waitFor} productId={waitFor} />}
-        {!noCart && chosen && <div className="pdp-qty" role="group" aria-label="Fjöldi" data-waiting={waiting && pending ? '' : undefined}>
+        {!noCart && chosen && <div className="pdp-qty" role="group" aria-label="Fjöldi" data-waiting={waitAttr}>
           <button type="button" onClick={() => setQtyText(String(Math.max(1, qty - 1)))} aria-label="Fækka">
             <Minus />
           </button>
@@ -432,7 +434,7 @@ export default function ProductPurchase({
           className="pdp-atc"
           disabled={!canAdd || !chosen}
           aria-busy={adding || pending}
-          data-waiting={waiting && pending ? '' : undefined}
+          data-waiting={waitAttr}
           aria-describedby={hint ? hintId : undefined}
           onClick={handleAdd}
         >
@@ -451,7 +453,7 @@ export default function ProductPurchase({
             <span className="pdp-bar__name">{name}</span>
             {resolved && <span className="pdp-bar__choice">{attrNames.map((n) => (isSizeAttribute(n) ? `Stærð ${selected[n]}` : selected[n])).join(' · ')}</span>}
           </div>
-          <button type="button" className="pdp-atc pdp-bar__atc" disabled={!canAdd} aria-busy={adding || pending} data-waiting={waiting && pending ? '' : undefined} onClick={handleAdd}>
+          <button type="button" className="pdp-atc pdp-bar__atc" disabled={!canAdd} aria-busy={adding || pending} data-waiting={waitAttr} onClick={handleAdd}>
             Setja í körfu
           </button>
           <button type="button" className="pdp-bar__close" aria-label="Fela" onClick={() => setBarClosedFor(resolved?.id ?? null)}>
