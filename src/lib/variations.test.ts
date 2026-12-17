@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { choiceHint, isSizeAttribute, nothingToBuy, optionImages, optionState, pricesVary, resolveVariation, sortSizeOptions, waitlistDuring, waitlistTarget, type VariationLike } from './variations';
+import { choiceHint, isSizeAttribute, nothingToBuy, optionImages, optionState, pricesVary, resolveVariation, sortSizeOptions, swatchLook, waitlistDuring, waitlistTarget, type VariationLike } from './variations';
 
 const v = (id: number, attrs: Record<string, string>, stock = 'instock', price = '10000', regular = price): VariationLike => ({
   id,
@@ -342,5 +342,19 @@ describe('waitlistDuring', () => {
     expect(waitlistDuring(true, null, 22, 23)).toBeNull();
     expect(waitlistDuring(true, null, 22, null)).toBeNull();
     expect(waitlistDuring(true, null, null, 22)).toBeNull();
+  });
+});
+
+describe('swatchLook', () => {
+  it('shows an option of unknown stock as waiting until the first live answer', () => {
+    expect(swatchLook('pending', true)).toBe('waiting');
+  });
+  it('keeps unknown stock pressable-looking once an answer came (failed, or a variation it does not name)', () => {
+    expect(swatchLook('pending', false)).toBe('pending');
+  });
+  it('leaves known states alone', () => {
+    expect(swatchLook('instock', true)).toBe('instock');
+    expect(swatchLook('outofstock', true)).toBe('outofstock');
+    expect(swatchLook('none', true)).toBe('none');
   });
 });

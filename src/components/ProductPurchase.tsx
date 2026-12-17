@@ -9,7 +9,7 @@ import { gridStep } from '../lib/gridNav';
 import { mainSources } from '../lib/img';
 import { applyPhotoFit, photoBgProps, type PhotoFit } from '../lib/photoBg';
 import { isColourAttribute } from '../lib/productCard';
-import { choiceHint, isSizeAttribute, nothingToBuy, optionImages, optionState, resolveVariation, waitlistDuring, waitlistTarget } from '../lib/variations';
+import { choiceHint, isSizeAttribute, nothingToBuy, optionImages, optionState, resolveVariation, swatchLook, waitlistDuring, waitlistTarget } from '../lib/variations';
 import { qtyFromInput } from '../lib/validate';
 import type { PdpVariation } from '../lib/types';
 import WaitlistForm from './WaitlistForm';
@@ -18,7 +18,8 @@ import WaitlistForm from './WaitlistForm';
 // row ("Veldu stærð" with the size-chart link at right for a size, else the attribute's name and the chosen value),
 // then radio-like buttons — colours as picture thumbs when every colour has its own photo, everything else as a
 // 2-column grid of 48px boxes with sold-out options struck through (still pickable: a sold-out choice shows the
-// waitlist sign-up). Arrow keys move between the options. Then a "Hreinsa" reset, the variation's stock, a quiet
+// waitlist sign-up). Until the first stock answer every option and the pill are grey (pressable all the same), and
+// what is in stock turns active when it arrives. Arrow keys move between the options. Then a "Hreinsa" reset, the variation's stock, a quiet
 // quantity box on its own line, and "Setja í körfu" as a full-width pill. Until every option of a variable product is
 // chosen the quantity box is not shown and the pill is disabled, with a "Veldu stærð" hint under it. A choice known
 // to be sold out gets the waitlist form (WaitlistForm) in their place.
@@ -123,6 +124,10 @@ export default function ProductPurchase({
     () => (live.state === 'ready' ? Object.values(live.variations ?? {}).filter((v) => v.sharedStock).map((v) => v.id) : []),
     [live],
   );
+  // Until the page's first live answer the options and "Setja í körfu" look grey; what is in stock turns active then.
+  const answered = useRef(false);
+  if (live.state !== 'pending') answered.current = true;
+  const waiting = !answered.current;
   // The product's own stock: undefined while pending, null once failed (no guess either way).
   const simpleStock = productStock(live);
   const simpleStockMax = productStockMax(live);
@@ -343,7 +348,7 @@ export default function ProductPurchase({
                           role="radio"
                           aria-checked={selected[a.name] === opt}
                           aria-label={state === 'outofstock' ? `${opt} — uppselt` : opt}
-                          data-state={state}
+                          data-state={swatchLook(state, waiting)}
                           disabled={state === 'none'}
                           onClick={() => choose(a.name, opt)}
                           {...(images ? photoBgProps(photoBgs[images[opt]]) : {})}
@@ -409,6 +414,7 @@ export default function ProductPurchase({
           className="pdp-atc"
           disabled={!canAdd || !chosen}
           aria-busy={adding || pending}
+          data-waiting={waiting && pending ? '' : undefined}
           aria-describedby={hint ? hintId : undefined}
           onClick={handleAdd}
         >
@@ -427,7 +433,7 @@ export default function ProductPurchase({
             <span className="pdp-bar__name">{name}</span>
             {resolved && <span className="pdp-bar__choice">{attrNames.map((n) => (isSizeAttribute(n) ? `Stærð ${selected[n]}` : selected[n])).join(' · ')}</span>}
           </div>
-          <button type="button" className="pdp-atc pdp-bar__atc" disabled={!canAdd} aria-busy={adding || pending} onClick={handleAdd}>
+          <button type="button" className="pdp-atc pdp-bar__atc" disabled={!canAdd} aria-busy={adding || pending} data-waiting={waiting && pending ? '' : undefined} onClick={handleAdd}>
             Setja í körfu
           </button>
           <button type="button" className="pdp-bar__close" aria-label="Fela" onClick={() => setBarClosedFor(resolved?.id ?? null)}>

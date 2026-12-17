@@ -2,6 +2,7 @@ import type { APIRoute } from 'astro';
 import { getProductsByIds, getVariationStock, LIVE_PRODUCT_FIELDS } from '../../../../lib/woo';
 import { jsonResponse, tooManyRequests } from '../../../../lib/http';
 import { createLimiter } from '../../../../lib/rateLimit';
+import { log } from '../../../../lib/logger';
 import { visitorKey } from '../../../../lib/visitor';
 import { coalesce } from '../../../../lib/liveCoalesce';
 import { liveProductOf, liveVariationOf } from '../../../../lib/livePrices';
@@ -32,6 +33,7 @@ export const GET: APIRoute = async (ctx) => {
     return jsonResponse(answer, 200);
   } catch (err) {
     if (err instanceof LiveBudgetSpent) return budgetSpentResponse();
+    log.warn('[live] upstream failure', { err, productId: id });
     return jsonResponse({ message: 'Lagerstaða fæst ekki í augnablikinu.' }, 502);
   }
 };

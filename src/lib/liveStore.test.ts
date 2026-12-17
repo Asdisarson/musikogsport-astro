@@ -76,3 +76,51 @@ describe('sold individually through the live snapshot', () => {
     expect(productSoldOne({ state: 'pending', productId: 5 })).toBeUndefined();
   });
 });
+
+describe('loadLive', () => {
+  it('asks the network every time, past the browser cache, and fetches again for a new page load', async () => {
+    const { vi } = await import('vitest');
+    const calls: RequestInit[] = [];
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+      calls.push(init);
+      return new Response(JSON.stringify({ product: { id: 7, stock: 'instock' }, variations: [] }), { status: 200 });
+    });
+    try {
+      const { liveStore, loadLive } = await import('./liveStore');
+      liveStore.set({ state: 'pending', productId: null }); // a new page load: nothing known
+      await loadLive(7);
+      expect(calls).toHaveLength(1);
+      expect(calls[0].cache).toBe('no-store');
+      expect(liveStore.get().state).toBe('ready');
+      await loadLive(7, true); // the page came back
+      expect(calls).toHaveLength(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe('loadLive timeout', () => {
+  it('ends a hung call in failed after LIVE_TIMEOUT_MS, even where AbortSignal.any is missing', async () => {
+    const { vi } = await import('vitest');
+    const { liveStore, loadLive, LIVE_TIMEOUT_MS } = await import('./liveStore');
+    vi.useFakeTimers();
+    const any = AbortSignal.any;
+    // @ts-expect-error an older browser: no AbortSignal.any
+    AbortSignal.any = undefined;
+    vi.stubGlobal('fetch', (_url: string, init: RequestInit) => new Promise((_resolve, reject) => {
+      init.signal!.addEventListener('abort', () => reject(new Error('aborted')));
+    }));
+    try {
+      liveStore.set({ state: 'pending', productId: null });
+      const done = loadLive(8);
+      await vi.advanceTimersByTimeAsync(LIVE_TIMEOUT_MS);
+      await done;
+      expect(liveStore.get()).toEqual({ state: 'failed', productId: 8 });
+    } finally {
+      AbortSignal.any = any;
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+});

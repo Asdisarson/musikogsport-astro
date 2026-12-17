@@ -958,18 +958,20 @@
   .pdp-sizeguide:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
   .pdp-swatches { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .pdp-swatches li { display: flex; }   /* each button fills its cell, so a wrapped label grows the whole row evenly */
-  .pdp-swatch { flex: 1; display: grid; place-items: center; width: 100%; min-height: 48px; margin: 0; padding: 4px 8px; border: 1px solid var(--line); border-radius: var(--radius-size); background: #fff; color: var(--ink); font-size: 16px; line-height: 20px; text-align: center; overflow-wrap: anywhere; transition: border-color var(--dur) var(--ease); }
+  .pdp-swatch { flex: 1; display: grid; place-items: center; width: 100%; min-height: 48px; margin: 0; padding: 4px 8px; border: 1px solid var(--line); border-radius: var(--radius-size); background: #fff; color: var(--ink); font-size: 16px; line-height: 20px; text-align: center; overflow-wrap: anywhere; transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease), color var(--dur) var(--ease); }
   .pdp-swatch:hover:not(:disabled) { border-color: var(--ink); }
   .pdp-swatch[aria-checked='true'] { border-color: var(--ink); box-shadow: inset 0 0 0 0.5px var(--ink); font-weight: 500; }
   .pdp-swatch:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
   /* sold out: struck and grey, yet pickable (its waitlist); a combination that doesn't exist is disabled as well */
   .pdp-swatch[data-state='outofstock'], .pdp-swatch:disabled { background: var(--surface); color: var(--disabled-text); text-decoration: line-through; }
   .pdp-swatch:disabled { cursor: not-allowed; }
+  /* stock not known yet (until the first live answer): grey, not struck; what is in stock turns active when it arrives */
+  .pdp-swatch[data-state='waiting'] { background: var(--surface); color: var(--disabled-text); }
   .pdp-swatches--images { display: flex; flex-wrap: wrap; }
   .pdp-swatch--image { width: 70px; height: 70px; min-height: 0; padding: 0; overflow: hidden; border-radius: var(--radius-photo-sm); background: #fff; }
   .pdp-swatch--image img { width: 100%; height: 100%; object-fit: contain; mix-blend-mode: multiply; }
   .pdp-swatch--image[aria-checked='true'] { box-shadow: inset 0 0 0 1px var(--ink); }
-  .pdp-swatch--image[data-state='outofstock'] img, .pdp-swatch--image:disabled img { opacity: 0.45; }
+  .pdp-swatch--image[data-state='outofstock'] img, .pdp-swatch--image[data-state='waiting'] img, .pdp-swatch--image:disabled img { opacity: 0.45; }
   /* The product page's photo tiles (gallery, thumbnail, colour swatch) are white, never grey: no #f5f5f5 tile and no
      photo-edge tint ([data-photo-bg] / --photo-grad are left unused here; cards still use [data-photo-fill]).
      A photo whose subject is cut by its own frame (lib/photoBg photoFit) is drawn edge to edge, so the cut sits on the
@@ -1007,6 +1009,8 @@
   .pdp-atc:disabled { cursor: not-allowed; }
   .pdp-atc:disabled:not([aria-busy='true']) { background: var(--surface); color: var(--disabled-text); }
   .pdp-atc[aria-busy='true'] { opacity: 0.6; }
+  /* stock not known yet (until the first live answer): the grey pill, pressable all the same; black once in stock */
+  .pdp-atc[data-waiting], .pdp-atc[data-waiting]:hover:not(:disabled), .pdp-atc[data-waiting]:active:not(:disabled) { background: var(--surface); color: var(--disabled-text); opacity: 1; }
   /* sold out: the waitlist sign-up in place of the quantity box and the pill: a label, the address field, the same pill */
   .pdp-waitlist { display: flex; flex-direction: column; gap: 12px; margin: 0; }
   .pdp-waitlist__lead { margin: 0; font-size: 16px; line-height: 24px; color: var(--ink); }
