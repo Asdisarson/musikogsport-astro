@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { choiceHint, isSizeAttribute, nothingToBuy, optionImages, optionState, pricesVary, resolveVariation, sortSizeOptions, swatchLook, waitlistDuring, waitlistTarget, type VariationLike } from './variations';
+import { choiceHint, isSizeAttribute, nothingToBuy, optionImages, optionState, pricesVary, resolveVariation, sortSizeOptions, soldOutAttribute, swatchLook, waitlistDuring, waitlistTarget, type VariationLike } from './variations';
 
 const v = (id: number, attrs: Record<string, string>, stock = 'instock', price = '10000', regular = price): VariationLike => ({
   id,
@@ -356,5 +356,27 @@ describe('swatchLook', () => {
     expect(swatchLook('instock', true)).toBe('instock');
     expect(swatchLook('outofstock', true)).toBe('outofstock');
     expect(swatchLook('none', true)).toBe('none');
+  });
+});
+
+describe('soldOutAttribute', () => {
+  const attrs = [{ name: 'Litur', options: ['Svartur', 'Hvítur'] }, { name: 'Stærð', options: ['M', 'L'] }];
+  const names = ['Litur', 'Stærð'];
+  const vars = [
+    v(1, { Litur: 'Svartur', Stærð: 'M' }, 'outofstock'),
+    v(2, { Litur: 'Svartur', Stærð: 'L' }),
+    v(3, { Litur: 'Hvítur', Stærð: 'M' }),
+    v(4, { Litur: 'Hvítur', Stærð: 'L' }),
+  ];
+  it('is null while no option shows as sold out', () => {
+    expect(soldOutAttribute(attrs, vars, {}, names)).toBeNull();
+    expect(soldOutAttribute(attrs, vars, { Litur: 'Hvítur' }, names)).toBeNull();
+  });
+  it('names the first attribute with a sold-out option to pick', () => {
+    expect(soldOutAttribute(attrs, vars, { Litur: 'Svartur' }, names)).toBe('Stærð');
+  });
+  it('is null while stock is unknown', () => {
+    const unknown = vars.map((x) => ({ ...x, stock_status: undefined }));
+    expect(soldOutAttribute(attrs, unknown, { Litur: 'Svartur' }, names)).toBeNull();
   });
 });

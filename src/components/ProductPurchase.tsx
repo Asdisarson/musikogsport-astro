@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { useStore } from '@nanostores/react';
 import { addToCart, cart, ensureLoaded, openCart } from '../lib/cartStore';
 import { cappedIds, inCartAmong, inCartQty, remainingFor } from '../lib/cartQty';
@@ -9,7 +9,7 @@ import { gridStep } from '../lib/gridNav';
 import { mainSources } from '../lib/img';
 import { applyPhotoFit, photoBgProps, type PhotoFit } from '../lib/photoBg';
 import { isColourAttribute } from '../lib/productCard';
-import { choiceHint, isSizeAttribute, nothingToBuy, optionImages, optionState, resolveVariation, swatchLook, waitlistDuring, waitlistTarget } from '../lib/variations';
+import { choiceHint, isSizeAttribute, nothingToBuy, optionImages, optionState, resolveVariation, soldOutAttribute, swatchLook, waitlistDuring, waitlistTarget } from '../lib/variations';
 import { qtyFromInput } from '../lib/validate';
 import type { PdpVariation } from '../lib/types';
 import WaitlistForm from './WaitlistForm';
@@ -66,9 +66,10 @@ function moveFocus(e: KeyboardEvent<HTMLUListElement>) {
   if (to !== at) buttons[to].focus();
 }
 
-/** The stock line in its three states. Pending keeps the same height (no layout shift) and says nothing; failed says so
+/** The stock line in its states. Until the page's first answer it says "Sæki lagerstöðu…" (`loading`); a later pending
+ *  (a refetch) keeps the same height (no layout shift) and says nothing; failed says so
  *  with a retry; a known answer is "Á lager" or "Uppselt" through stockLabel (the one backorder rule). */
-function StockLine({ state, stock, hasChoice }: { state: 'pending' | 'ready' | 'failed'; stock: string | null | undefined; hasChoice: boolean }) {
+function StockLine({ state, stock, hasChoice, loading }: { state: 'pending' | 'ready' | 'failed'; stock: string | null | undefined; hasChoice: boolean; loading: boolean }) {
   if (state === 'failed') {
     return (
       <div className="pdp-variation">
@@ -79,6 +80,7 @@ function StockLine({ state, stock, hasChoice }: { state: 'pending' | 'ready' | '
       </div>
     );
   }
+  if (loading) return <div className="pdp-variation"><p className="pdp-stock pdp-stock--loading" role="status">Sæki lagerstöðu<span className="pdp-dots" aria-hidden="true"><i /><i /><i /></span></p></div>;
   if (!hasChoice) return <div className="pdp-variation pdp-stock-slot" aria-hidden="true"><p className="pdp-stock pdp-stock--pending">&nbsp;</p></div>;
   const label = state === 'ready' && stock !== undefined ? stockLabel(stock as 'instock' | null) : null;
   return (
@@ -92,6 +94,9 @@ function StockLine({ state, stock, hasChoice }: { state: 'pending' | 'ready' | '
   );
 }
 
+const Bell = ({ size }: { size: number }) => (
+  <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20a2 2 0 0 0 4 0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+);
 const Minus = () => (
   <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M5 12h14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
 );
@@ -172,6 +177,11 @@ export default function ProductPurchase({
     [variationAttrs, liveVars],
   );
   const sizeGuideFor = variationAttrs.find((a) => isSizeAttribute(a.name))?.name;
+  // A sold-out option is picked to join its waitlist: a note under the options says so while one shows as sold out.
+  const waitNoteFor = useMemo(
+    () => (isVariable ? soldOutAttribute(shown.map((x) => x.a), liveVars, selected, attrNames) : null),
+    [isVariable, shown, liveVars, selected, attrNames],
+  );
 
   // Like Woo's variation form: the first gallery image and the SKU follow the chosen variation.
   useEffect(() => {
@@ -270,6 +280,8 @@ export default function ProductPurchase({
   const pick = isVariable && !variationsFailed ? choiceHint(attrNames, selected, { attrs: variationAttrs, variations: liveVars }) : null;
   const hint = pick && sellsNothing ? `${pick} til að skrá þig á biðlista` : pick;
   const hintId = `pdp-hint-${productId}`;
+  // The grey look of the quantity box and the pills until the first stock answer (CSS: [data-waiting]).
+  const waitAttr = waiting && pending ? '' : undefined;
   // Phones: a bottom bar with "Setja í körfu" once every option is picked and that variation is in stock (never on a
   // simple product), sliding in while the form's own button is out of sight
   // Never beside the waitlist form: while a refetch is pending the stock is unknown again, yet the choice is sold out.
@@ -338,22 +350,23 @@ export default function ProductPurchase({
                   {a.name === sizeGuideFor && sizeGuide}
                 </div>
                 <ul className={`pdp-swatches${images ? ' pdp-swatches--images' : ''}`} role="radiogroup" aria-labelledby={`pdp-var-${ai}`} onKeyDown={moveFocus}>
-                  {a.options.map((opt) => {
+                  {a.options.map((opt, oi) => {
                     const state = optionState(liveVars, a.name, opt, selected, attrNames);
                     return (
-                      <li key={opt}>
+                      <li key={opt} style={{ '--pdp-i': oi } as CSSProperties}>
                         <button
                           type="button"
                           className={`pdp-swatch${images ? ' pdp-swatch--image' : ''}`}
                           role="radio"
                           aria-checked={selected[a.name] === opt}
-                          aria-label={state === 'outofstock' ? `${opt} — uppselt` : opt}
+                          aria-label={state === 'outofstock' ? `${opt} — uppselt, biðlisti í boði` : opt}
                           data-state={swatchLook(state, waiting)}
                           disabled={state === 'none'}
                           onClick={() => choose(a.name, opt)}
                           {...(images ? photoBgProps(photoBgs[images[opt]]) : {})}
                         >
                           {images ? <img src={images[opt]} alt="" width={60} height={60} loading="lazy" decoding="async" /> : opt}
+                          {state === 'outofstock' && <span className="pdp-swatch__bell"><Bell size={12} /></span>}
                         </button>
                       </li>
                     );
@@ -362,6 +375,13 @@ export default function ProductPurchase({
               </div>
             );
           })}
+          {/* not when nothing at all can be bought: the hint under the button already asks to pick for the waitlist */}
+          {waitNoteFor && waitFor === null && !sellsNothing && (
+            <p className="pdp-waitnote">
+              <Bell size={16} />
+              {isSizeAttribute(waitNoteFor) ? 'Vantar þína stærð? Veldu hana og skráðu þig á biðlista.' : 'Uppselt? Veldu valkostinn og skráðu þig á biðlista.'}
+            </p>
+          )}
           <button type="button" className="pdp-reset" data-visible={anySelected ? 'true' : 'false'} onClick={() => {
               setSelected({});
               setJustAdded(false);
@@ -377,11 +397,11 @@ export default function ProductPurchase({
           <p className="pdp-variation__price price">{price(resolved)}</p>
         </div>
       )}
-      <StockLine state={live.state} stock={sellsNothing ? 'outofstock' : stock} hasChoice={!isVariable || !!resolved || sellsNothing} />
+      <StockLine state={live.state} stock={sellsNothing ? 'outofstock' : stock} hasChoice={!isVariable || !!resolved || sellsNothing} loading={waiting && live.state === 'pending'} />
 
       <div className="pdp-cart" ref={cartRef}>
         {waitFor !== null && <WaitlistForm key={waitFor} productId={waitFor} />}
-        {!noCart && chosen && <div className="pdp-qty" role="group" aria-label="Fjöldi">
+        {!noCart && chosen && <div className="pdp-qty" role="group" aria-label="Fjöldi" data-waiting={waitAttr}>
           <button type="button" onClick={() => setQtyText(String(Math.max(1, qty - 1)))} aria-label="Fækka">
             <Minus />
           </button>
@@ -414,7 +434,7 @@ export default function ProductPurchase({
           className="pdp-atc"
           disabled={!canAdd || !chosen}
           aria-busy={adding || pending}
-          data-waiting={waiting && pending ? '' : undefined}
+          data-waiting={waitAttr}
           aria-describedby={hint ? hintId : undefined}
           onClick={handleAdd}
         >
@@ -433,7 +453,7 @@ export default function ProductPurchase({
             <span className="pdp-bar__name">{name}</span>
             {resolved && <span className="pdp-bar__choice">{attrNames.map((n) => (isSizeAttribute(n) ? `Stærð ${selected[n]}` : selected[n])).join(' · ')}</span>}
           </div>
-          <button type="button" className="pdp-atc pdp-bar__atc" disabled={!canAdd} aria-busy={adding || pending} data-waiting={waiting && pending ? '' : undefined} onClick={handleAdd}>
+          <button type="button" className="pdp-atc pdp-bar__atc" disabled={!canAdd} aria-busy={adding || pending} data-waiting={waitAttr} onClick={handleAdd}>
             Setja í körfu
           </button>
           <button type="button" className="pdp-bar__close" aria-label="Fela" onClick={() => setBarClosedFor(resolved?.id ?? null)}>

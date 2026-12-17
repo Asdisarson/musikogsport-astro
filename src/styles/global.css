@@ -967,6 +967,11 @@
   .pdp-swatch:disabled { cursor: not-allowed; }
   /* stock not known yet (until the first live answer): grey, not struck; what is in stock turns active when it arrives */
   .pdp-swatch[data-state='waiting'] { background: var(--surface); color: var(--disabled-text); }
+  /* a sold-out option can be picked for its waitlist: a small bell in its corner, and a note under the options */
+  .pdp-swatch { position: relative; }
+  .pdp-swatch__bell { position: absolute; top: 4px; right: 6px; display: grid; color: var(--muted); }
+  .pdp-waitnote { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; font-size: 14px; line-height: 20px; color: var(--muted); }
+  .pdp-waitnote svg { flex: none; }
   .pdp-swatches--images { display: flex; flex-wrap: wrap; }
   .pdp-swatch--image { width: 70px; height: 70px; min-height: 0; padding: 0; overflow: hidden; border-radius: var(--radius-photo-sm); background: #fff; }
   .pdp-swatch--image img { width: 100%; height: 100%; object-fit: contain; mix-blend-mode: multiply; }
@@ -993,6 +998,29 @@
   .pdp-stock--out { color: var(--invalid-text); }
   /* pending: same 24px line as the answer, so nothing moves when it arrives */
   .pdp-stock--pending { min-height: 24px; color: transparent; }
+  /* the first stock answer is on its way: a quiet line with three dots, beside the grey options and pill */
+  .pdp-stock--loading { display: inline-flex; align-items: baseline; gap: 6px; color: var(--muted); font-weight: 400; }
+  .pdp-dots { display: inline-flex; gap: 3px; }
+  .pdp-dots i { width: 3px; height: 3px; border-radius: 50%; background: currentColor; opacity: 0.25; }
+  @media (prefers-reduced-motion: no-preference) {
+    /* a soft band of light drifts across the grey options and the pill, one option after the other; the dots fade in turn */
+    .pdp-swatch[data-state='waiting'], .pdp-atc[data-waiting], .pdp-qty[data-waiting] {
+      background-image: linear-gradient(105deg, transparent 30%, rgb(255 255 255 / 0.65) 50%, transparent 70%);
+      background-size: 250% 100%; background-repeat: no-repeat;
+      animation: pdp-sweep 2.2s cubic-bezier(0.4, 0, 0.2, 1) infinite; animation-delay: calc(min(var(--pdp-i, 0), 12) * 120ms);
+    }
+    .pdp-dots i { animation: pdp-fade 1.4s ease-in-out infinite; }
+    .pdp-dots i:nth-child(2) { animation-delay: 0.2s; }
+    .pdp-dots i:nth-child(3) { animation-delay: 0.4s; }
+    /* the answer arrives: the options light up one after the other, by --pdp-i (each option's place, set by the island); colour only, hover and focus stay instant */
+    .pdp-swatch { transition-delay: 0s, calc(min(var(--pdp-i, 0), 12) * 45ms), calc(min(var(--pdp-i, 0), 12) * 45ms); }
+  }
+  @keyframes pdp-sweep { from { background-position: 150% 0; } to { background-position: -150% 0; } }
+  @keyframes pdp-fade { 0%, 70%, 100% { opacity: 0.25; } 35% { opacity: 1; } }
+  /* a simple product's quantity box waits with the pill: grey until the first stock answer, pressable all the same */
+  .pdp-qty { transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease); }
+  .pdp-qty[data-waiting] { background-color: var(--surface); border-color: var(--surface); }
+  .pdp-qty[data-waiting] :is(button, input) { color: var(--disabled-text); }
   .pdp-stock--unknown { color: var(--invalid-text); font-size: 15px; }
   .pdp-stock__retry { font: inherit; color: inherit; text-decoration: underline; background: none; border: 0; padding: 0; cursor: pointer; }
 
@@ -1010,7 +1038,7 @@
   .pdp-atc:disabled:not([aria-busy='true']) { background: var(--surface); color: var(--disabled-text); }
   .pdp-atc[aria-busy='true'] { opacity: 0.6; }
   /* stock not known yet (until the first live answer): the grey pill, pressable all the same; black once in stock */
-  .pdp-atc[data-waiting], .pdp-atc[data-waiting]:hover:not(:disabled), .pdp-atc[data-waiting]:active:not(:disabled) { background: var(--surface); color: var(--disabled-text); opacity: 1; }
+  .pdp-atc[data-waiting], .pdp-atc[data-waiting]:hover:not(:disabled), .pdp-atc[data-waiting]:active:not(:disabled) { background-color: var(--surface); color: var(--disabled-text); opacity: 1; }
   /* sold out: the waitlist sign-up in place of the quantity box and the pill: a label, the address field, the same pill */
   .pdp-waitlist { display: flex; flex-direction: column; gap: 12px; margin: 0; }
   .pdp-waitlist__lead { margin: 0; font-size: 16px; line-height: 24px; color: var(--ink); }
