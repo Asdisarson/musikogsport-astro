@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { audienceGroups, chartFromRows, headingKind, isShoe, sectionLabel, sectionSlug, parseWant, pickSections, sizeChartFor, sizeIndex, transpose, wantAttr, type SizeWant, isPlainClick } from './sizeGuide';
+import { audienceGroups, chartFromRows, headingKind, isShoe, sectionLabel, sectionSlug, parseWant, orderBySizeFit, pickSections, sizeChartFor, sizeIndex, transpose, wantAttr, type SizeWant, isPlainClick } from './sizeGuide';
 
 // The /staerdir/ WordPress page's headings, in page order (2026-10-30).
 const HEADINGS = [
@@ -109,9 +109,16 @@ describe('pickSections: the charts the popup shows', () => {
 
   it('gives kids the matching kids charts: team kit, swim, or the general clothing ones', () => {
     // the football charts stop at 7-8 years: the general kids charts follow for older kids
-    expect(pick(['born'], 'lid')).toEqual([4, 5, 0, 1, 2, 3]);
-    expect(pick(['born'], 'sund')).toEqual([6, 7, 8, 9]);
+    expect(pick(['born'], 'lid')).toEqual([0, 4, 5, 1, 2, 3]);
+    expect(pick(['born'], 'sund')).toEqual([6, 8, 7, 9]);
     expect(pick(['born'], 'efri')).toEqual([0, 1, 2, 3]);
+  });
+
+  it("opens a kids product on the big kids' chart: those charts come first, the rest keep their order", () => {
+    expect(pick(['born'], 'lid')[0]).toBe(0); // STRÁKAR / UNISEX / STÓRIR KRAKKAR / FATNAÐUR
+    expect(pick(['born'], 'sund').slice(0, 2)).toEqual([6, 8]); // STÓRIR STRÁKAR, STÓRAR STELPUR
+    // adults are untouched, and a unisex adult + kids product keeps men first
+    expect(pick(['karlar', 'born'], 'sund')).toEqual([14, 6, 8, 7, 9]);
   });
 
   it('gives adult team kit the upper and lower body charts', () => {
@@ -290,5 +297,32 @@ describe('isPlainClick', () => {
     expect(isPlainClick({ ...click, shiftKey: true })).toBe(false);
     expect(isPlainClick({ ...click, altKey: true })).toBe(false);
     expect(isPlainClick({ ...click, button: 1 })).toBe(false);
+  });
+});
+
+describe('orderBySizeFit: which chart the popup opens on', () => {
+  const big = ['Size', 'XS', 'S', 'S+', 'M', 'M+', 'L', 'L+', 'XL', 'XL+'];
+  const little = ['Size', 'XS', 'S', 'M', 'L', 'XL'];
+  const baby = ['Size', '0M / NB', '3M', '6M', '12M', '2T / 24M', '3T', '4T'];
+  // sections by index: 0 big kids, 1 little kids, 2 babies
+  const rows = [[big], [little], [baby]];
+
+  it('keeps the order when the sizes fit every chart alike (big kids stay first)', () => {
+    expect(orderBySizeFit([0, 1, 2], rows, ['XS', 'S', 'M', 'L', 'XL'], '')).toEqual([0, 1, 2]);
+  });
+  it('opens on the chart that holds the product\'s sizes: baby sizes open the baby chart', () => {
+    expect(orderBySizeFit([0, 1, 2], rows, ['3M', '6M', '12M'], '')).toEqual([2, 0, 1]);
+  });
+  it('prefers the chart with more of the sizes: a "+" size is only in the big kids\' chart', () => {
+    expect(orderBySizeFit([1, 0, 2], rows, ['S', 'M', 'M+'], '')).toEqual([0, 1, 2]);
+  });
+  it('puts a chart with the chosen size ahead of one without it', () => {
+    expect(orderBySizeFit([1, 0, 2], rows, ['M', 'M+'], 'M+')).toEqual([0, 1, 2]);
+    expect(orderBySizeFit([0, 1, 2], rows, [], '3T')).toEqual([2, 0, 1]);
+  });
+  it('reads sizes loosely (case and spaces) and leaves the order alone when nothing is known', () => {
+    expect(orderBySizeFit([0, 2], rows, [' 2t / 24m '], '')).toEqual([2, 0]);
+    expect(orderBySizeFit([1, 0, 2], rows, [], '')).toEqual([1, 0, 2]);
+    expect(orderBySizeFit([1, 0], rows, ['128', '140'], '')).toEqual([1, 0]);
   });
 });

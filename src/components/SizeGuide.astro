@@ -25,7 +25,7 @@
 </dialog>
 
 <script>
-  import { isPlainClick, parseWant, pickSections } from '../lib/sizeGuide';
+  import { isPlainClick, orderBySizeFit, parseWant, pickSections } from '../lib/sizeGuide';
   import { mountSizeGuide, splitSections, type Section } from '../lib/sizeGuideView';
 
   const dialog = document.querySelector<HTMLDialogElement>('[data-sizeguide-dialog]');
@@ -71,7 +71,10 @@
       });
       const all = await sections;
       const want = parseWant(link.dataset.sizeguideWant);
-      render(all, want ? pickSections(all.map((s) => s.heading), want) : all.map((_, i) => i), chosen);
+      const picked = want ? pickSections(all.map((s) => s.heading), want) : all.map((_, i) => i);
+      // the popup opens on the chart that fits the sizes this product comes in (and the one already picked)
+      const offered = [...(link.closest('.pdp-var')?.querySelectorAll('.pdp-swatch') ?? [])].map((b) => b.textContent?.trim() ?? '');
+      render(all, orderBySizeFit(picked, all.map((s) => s.charts.map((c) => c.rows[0] ?? [])), offered, chosen), chosen);
     } catch {
       // the charts can't be shown: the size page itself, unless the shopper has closed the popup meanwhile
       if (dialog.open) window.location.href = link.href;
