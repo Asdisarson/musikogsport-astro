@@ -94,9 +94,6 @@ function StockLine({ state, stock, hasChoice, loading }: { state: 'pending' | 'r
   );
 }
 
-const Bell = ({ size }: { size: number }) => (
-  <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20a2 2 0 0 0 4 0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
-);
 const Minus = () => (
   <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M5 12h14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
 );
@@ -366,7 +363,6 @@ export default function ProductPurchase({
                           {...(images ? photoBgProps(photoBgs[images[opt]]) : {})}
                         >
                           {images ? <img src={images[opt]} alt="" width={60} height={60} loading="lazy" decoding="async" /> : opt}
-                          {state === 'outofstock' && <span className="pdp-swatch__bell"><Bell size={12} /></span>}
                         </button>
                       </li>
                     );
@@ -378,7 +374,6 @@ export default function ProductPurchase({
           {/* not when nothing at all can be bought: the hint under the button already asks to pick for the waitlist */}
           {waitNoteFor && waitFor === null && !sellsNothing && (
             <p className="pdp-waitnote">
-              <Bell size={16} />
               {isSizeAttribute(waitNoteFor) ? 'Vantar þína stærð? Veldu hana og skráðu þig á biðlista.' : 'Uppselt? Veldu valkostinn og skráðu þig á biðlista.'}
             </p>
           )}
