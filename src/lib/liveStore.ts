@@ -77,7 +77,7 @@ export async function loadLive(productId: number, force = false): Promise<void> 
   const timeout = AbortSignal.timeout(LIVE_TIMEOUT_MS);
   const signal = AbortSignal.any ? AbortSignal.any([ctrl.signal, timeout]) : ctrl.signal;
   try {
-    const res = await fetch(`/api/live/product/${productId}/`, { signal, headers: { Accept: 'application/json' } });
+    const res = await fetch(`/api/live/product/${productId}/`, { cache: 'no-store', signal, headers: { Accept: 'application/json' } });
     if (!res.ok) throw new Error(`live ${res.status}`);
     const answer = (await res.json()) as LiveAnswer;
     if (inFlight === ctrl) liveStore.set(snapshotFor(productId, answer));

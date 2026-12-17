@@ -59,6 +59,13 @@ export function optionState(
   return candidates.some((v) => v.stock_status === undefined) ? 'pending' : 'outofstock';
 }
 
+/** How a swatch looks: optionState's answer, except that unknown stock reads 'waiting' (grey, not struck) until the
+ *  page's first live answer, so no option looks buyable before its stock is known. After that answer (a failed call,
+ *  a variation it does not name, a refetch when the tab comes back) unknown stock keeps the plain look. */
+export function swatchLook<S extends string>(state: S, waiting: boolean): S | 'waiting' {
+  return state === 'pending' && waiting ? 'waiting' : state;
+}
+
 /** A variable product with no variation resolved: is nothing of it buyable? True only when the product's own stock is known
  *  and sold out, or every variation's stock is known and sold out (and there is at least one). Unknown stock (pending, or
  *  failed, so undefined or null) never counts: a variation the answer does not name, or a product not in it, stays
