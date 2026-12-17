@@ -99,15 +99,24 @@ function fits(audience: Audience | null, garment: SizeWant['garment']): Garment[
   return [garment];
 }
 
+/** A kids chart for the bigger kids ("STÓRIR KRAKKAR", "STÓRIR STRÁKAR", "STÓRAR STELPUR"). */
+function isBigKids(heading: string): boolean {
+  return /\bstor/.test(fold(heading).split('/').slice(0, -1).join(' '));
+}
+
 /** Indices of the headings to show, in display order: the charts fitting the garment, per audience; else all of the
- *  audiences' charts; else every chart. */
+ *  audiences' charts; else every chart. The popup opens on the first one, so a kids product's big kids' charts come
+ *  first (the owner's wish), the rest in their own order. */
 export function pickSections(headings: string[], want: SizeWant): number[] {
   const kinds = headings.map(headingKind);
   const all = headings.map((_, i) => i);
   const matched: number[] = [];
   if (want.audiences.length) {
-    for (const audience of want.audiences)
-      for (const g of fits(audience, want.garment)) for (const i of all) if (kinds[i].audience === audience && kinds[i].garment === g) matched.push(i);
+    for (const audience of want.audiences) {
+      const own: number[] = [];
+      for (const g of fits(audience, want.garment)) for (const i of all) if (kinds[i].audience === audience && kinds[i].garment === g) own.push(i);
+      matched.push(...(audience === 'born' ? [...own.filter((i) => isBigKids(headings[i])), ...own.filter((i) => !isBigKids(headings[i]))] : own));
+    }
   } else {
     // no Kyn category: every audience's fitting charts, in page order
     matched.push(...all.filter((i) => fits(kinds[i].audience, want.garment).includes(kinds[i].garment as Garment)));
@@ -132,6 +141,22 @@ export function sizeIndex(sizes: string[], chosen: string | null | undefined): n
   const key = sizeKey(chosen ?? '');
   if (!key) return -1;
   return sizes.findIndex((s, at) => at > 0 && sizeKey(s) === key);
+}
+
+/** The picked charts in the order the popup shows them, best fit first (it opens on the first): a chart that has the
+ *  chosen size comes before one that doesn't, then the chart holding more of the product's sizes. Charts that fit
+ *  alike keep pickSections' order (so a kids product still opens on the big kids' chart), and with no sizes known
+ *  nothing moves. `sizeRows[i]` holds section i's size rows, one per chart (each row's first cell is its label). */
+export function orderBySizeFit(picked: number[], sizeRows: string[][][], productSizes: string[], chosen: string): number[] {
+  const wanted = [...new Set(productSizes.map(sizeKey).filter(Boolean))];
+  const chosenKey = sizeKey(chosen);
+  if (!wanted.length && !chosenKey) return picked;
+  const fit = (i: number) => {
+    const has = new Set((sizeRows[i] ?? []).flatMap((row) => row.slice(1).map(sizeKey)));
+    return { chosen: chosenKey !== '' && has.has(chosenKey) ? 1 : 0, count: wanted.filter((s) => has.has(s)).length };
+  };
+  const scored = picked.map((i, at) => ({ i, at, ...fit(i) }));
+  return scored.sort((a, b) => b.chosen - a.chosen || b.count - a.count || a.at - b.at).map((x) => x.i);
 }
 
 /** The link's data-sizeguide-want value. */
