@@ -99,3 +99,28 @@ describe('loadLive', () => {
     }
   });
 });
+
+describe('loadLive timeout', () => {
+  it('ends a hung call in failed after LIVE_TIMEOUT_MS, even where AbortSignal.any is missing', async () => {
+    const { vi } = await import('vitest');
+    const { liveStore, loadLive, LIVE_TIMEOUT_MS } = await import('./liveStore');
+    vi.useFakeTimers();
+    const any = AbortSignal.any;
+    // @ts-expect-error an older browser: no AbortSignal.any
+    AbortSignal.any = undefined;
+    vi.stubGlobal('fetch', (_url: string, init: RequestInit) => new Promise((_resolve, reject) => {
+      init.signal!.addEventListener('abort', () => reject(new Error('aborted')));
+    }));
+    try {
+      liveStore.set({ state: 'pending', productId: null });
+      const done = loadLive(8);
+      await vi.advanceTimersByTimeAsync(LIVE_TIMEOUT_MS);
+      await done;
+      expect(liveStore.get()).toEqual({ state: 'failed', productId: 8 });
+    } finally {
+      AbortSignal.any = any;
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+});

@@ -74,8 +74,9 @@ export async function loadLive(productId: number, force = false): Promise<void> 
   const ctrl = new AbortController();
   inFlight = ctrl;
   if (cur.productId !== productId || cur.state === 'failed' || force) liveStore.set({ state: 'pending', productId });
-  const timeout = AbortSignal.timeout(LIVE_TIMEOUT_MS);
-  const signal = AbortSignal.any ? AbortSignal.any([ctrl.signal, timeout]) : ctrl.signal;
+  // The timeout aborts the call's own controller: it holds in every browser (AbortSignal.any is missing in older ones).
+  const timer = setTimeout(() => ctrl.abort(), LIVE_TIMEOUT_MS);
+  const signal = ctrl.signal;
   try {
     const res = await fetch(`/api/live/product/${productId}/`, { cache: 'no-store', signal, headers: { Accept: 'application/json' } });
     if (!res.ok) throw new Error(`live ${res.status}`);
@@ -86,6 +87,7 @@ export async function loadLive(productId: number, force = false): Promise<void> 
     log.warn('live product call failed', { productId, message: err instanceof Error ? err.message : String(err) });
     if (inFlight === ctrl) liveStore.set(snapshotFor(productId, null));
   } finally {
+    clearTimeout(timer);
     if (inFlight === ctrl) inFlight = null;
   }
 }
