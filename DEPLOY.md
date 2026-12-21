@@ -155,7 +155,7 @@ previous version serving).
 
 Why these choices:
 
-- **Buildpack, not a Dockerfile.** The buildpack picks Node from `engines` (`26.x`, also in `.nvmrc`), runs
+- **Buildpack, not a Dockerfile.** The buildpack picks Node from `engines` (`>=26.15.1 <27`; `.nvmrc` says `26`), runs
   `npm ci`, and sharp's linux-x64 binaries (`@img/sharp-linux-x64`, `@img/sharp-libvips-linux-x64`) come from
   the lockfile's optional dependencies. Bindable variables such as `${APP_DOMAIN}` reach the build only with a
   buildpack (with a Dockerfile they are runtime only), and `allowedDomains` is fixed at build time.
@@ -299,7 +299,7 @@ The storefront on the same server as WordPress, under Plesk's Node.js extension 
 `new.musikogsport.is` until cutover.
 
 - **Files:** Plesk's Git extension pulls this repository into the subdomain's folder (the application root).
-- **Node.js:** version 26 (the version in `engines` and `.nvmrc`; installed under Plesk → Node.js → Node versions). Application Startup File `app.cjs`: Passenger loads it
+- **Node.js:** live runs **22.24.0** (read in Plesk → Node.js on 2026-12-21); the repo is on Node 26 (`engines`, `.nvmrc`). When the server moves to 26, install **26.15.1 or later** under Plesk → Node.js → Node versions, never an earlier 26 (see "Node 26" below). Application Startup File `app.cjs`: Passenger loads it
   with `require()`, and it imports `server.mjs`. Passenger takes over the port, so `HOST` and `PORT` are not set.
 - **Build:** "NPM install", then "Run script" `build:plesk`. That script carries the build-time values
   (`WP_INTERNAL_URL`, `MOS_MEDIA_BASE_URL`, `MOS_EXTRA_ALLOWED_HOSTS`, `MOS_CLIENT_IP_HEADER`) and skips
@@ -864,9 +864,17 @@ On the WordPress host, in this order. Each step has its check; stop at the first
 
 ### Node 26
 
-The storefront runs on Node 26 since December 2026 (`engines.node` is `26.x`, `.nvmrc` is `26`). Node 22, the
+The repo is on Node 26 since December 2026 (`engines.node` is `>=26.15.1 <27`, `.nvmrc` is `26`). Node 22, the
 version before, reaches end of life in April 2027. The gates (`npx vitest run`, `npx astro check`, `npm run build`)
-run on Node 26 locally, and the Plesk build (`build:plesk`) was run on 26.15.0. A server still on Node 22 keeps
-building: without an `.npmrc` that sets `engine-strict`, npm only prints an `EBADENGINE` warning. For the next
+run on Node 26 locally. **The live Plesk server still runs Node 22.24.0** (read in Plesk → Node.js on 2026-12-21;
+Node 26 is not installed there): without an `.npmrc` that sets `engine-strict`, npm only prints an `EBADENGINE`
+warning, so it keeps building.
+
+**Never run a Node 26 release before 26.15.1.** CVE-2026-143945 (critical, memory corruption in `JSON.parse`,
+remote crash and possibly code execution) affects every earlier 26 release; Node 22 and 24 are not affected.
+Advisory: https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability. That is why `engines`
+names 26.15.1 as the floor. Moving live to 26: in Plesk → Node.js → Node versions install 26.15.1 or later, select
+it for the domain, restart the app, then check `/api/healthz`. Check with `node --version` on any machine that
+builds or runs the storefront. For the next
 major version, change both files, run the gates on it, and check sharp's prebuilt binaries and `@astrojs/node`
 first (`npm view sharp engines`, `npm view @astrojs/node engines`).
